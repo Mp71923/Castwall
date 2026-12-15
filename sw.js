@@ -17,3 +17,5 @@ self.addEventListener('notificationclick', function (e) {
     return self.clients.openWindow(url);
   }));
 });
+// lets browsers offer "Install app"; pages still always come fresh from the network
+self.addEventListener('fetch', function () {});

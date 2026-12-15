@@ -59,6 +59,7 @@
   .grid2 { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px; }
   #log { font:12px ui-monospace,Consolas,monospace; color:var(--dim); white-space:pre-wrap; max-height:220px; overflow:auto; margin:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
   dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; width:min(580px,94vw); padding:18px; max-height:92vh; }
+  dialog { z-index:100; }
   dialog::backdrop { background:rgba(0,0,0,.6); }
   dialog h3 { margin:0 0 14px; font-size:16px; }
   .row { display:grid; grid-template-columns:130px 1fr; gap:8px 10px; align-items:center; margin-bottom:9px; }
@@ -99,6 +100,7 @@
   <input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
   <div id="loginerr" class="err" style="min-height:18px"></div>
   <button class="primary" style="width:100%" onclick="login()">Continue</button>
+  <button id="loginappbtn" style="width:100%;margin-top:8px;display:none" onclick="installPhoneApp()">📱 Install CastWall app</button>
   <p id="rl_change" class="hint" style="display:none;margin-top:12px"><a href="#" style="color:var(--dim)" onclick="R.showCfg();return false">Change Supabase project</a></p>
 </div></div>
 
@@ -108,6 +110,7 @@
   <select id="pcpick" style="display:none;max-width:52vw" onchange="R.pick(this.value)"></select>
   <span class="sp"></span>
   <span class="meta" id="clock"></span>
+  <button class="small primary" id="appbtn" onclick="installPhoneApp()" style="display:none">📱 Install app</button>
   <button class="small" id="logoutbtn" onclick="logout()" style="display:none">Log out</button>
 </header>
 <nav id="nav">
@@ -127,14 +130,14 @@
     <div class="bar"><h2>Displays</h2><span class="sp"></span>
       <button onclick="api('/api/resume')" title="Send every TV its last channel again">Resume all</button>
       <button class="danger" onclick="if(confirm('Stop every TV?'))api('/api/stopall')">Stop all</button>
+      <button onclick="openInstall()">📲 Install TV app</button>
       <button class="primary" id="scanbtn" onclick="api('/api/scan')">Scan for TVs</button></div>
     <div id="devices"></div>
     <details style="margin:6px 0 16px"><summary style="cursor:pointer;color:var(--dim)">TV not listed?</summary>
       <p class="hint">Check the TV is on and on the same Wi‑Fi. Any screen with a web browser can join by opening <code class="baseurl"></code>.
       For a DLNA TV you can paste its description address:</p>
       <div style="display:flex;gap:8px;max-width:560px"><input id="manualurl" style="flex:1" placeholder="http://TV-IP:port/description.xml"><button onclick="addManual()">Add</button></div>
-      <p class="hint" style="margin-top:14px"><b>Install the CastWall Player app on a Fire TV, Google TV or Android TV by its address.</b> Turn on ADB / USB debugging on it first, then press Allow on the TV when it asks.</p>
-      <div style="display:flex;gap:8px;max-width:560px"><input id="installip" style="flex:1" placeholder="TV's IP address, e.g. 192.168.1.45"><button onclick="installAt()">Install app</button></div>
+      <p class="hint" style="margin-top:14px">Google TV, Android TV or Fire TV? Use <b>📲 Install TV app</b> at the top to put the CastWall Player app on it.</p>
     </details>
     <h2 style="font-size:15px">Activity</h2>
     <pre id="log"></pre>
@@ -219,6 +222,12 @@
           <p class="hint">Scan the code with your phone's camera, then add the page to your home screen.</p></div>
       </div>
     </div>
+    <div id="appsec" style="display:none">
+      <h2 style="font-size:16px;margin-top:22px">CastWall app on your phone</h2>
+      <p class="hint">Install this website as an app: it gets its own CastWall icon, opens full screen and stays logged in. Works on Android, iPhone, iPad and computers (Chrome / Edge).</p>
+      <div id="appsecbody"></div>
+    </div>
+
     <h2 style="font-size:16px;margin-top:22px">Alerts on your phone</h2>
     <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website.</p>
     <div id="al_box"><p class="hint" id="al_status">Loading…</p></div>
@@ -293,6 +302,38 @@
   <div class="actions"><button onclick="previewCh(prevId)">Refresh</button><button class="primary" onclick="$('dlgprev').close()">Close</button></div>
 </dialog>
 
+<!-- INSTALL PHONE APP (iPhone has no install button, so show the steps) -->
+<dialog id="dlgapp">
+  <h3>Install CastWall on this <span id="app_dev">phone</span></h3>
+  <div id="app_steps"></div>
+  <div class="actions"><button class="primary" onclick="$('dlgapp').close()">OK</button></div>
+</dialog>
+
+<!-- INSTALL TV APP -->
+<dialog id="dlginst">
+  <h3>Install the CastWall Player app on a TV</h3>
+  <p class="hint" style="margin-top:0">For Google TV, Android TV and Fire TV (like the Kogan or a Fire TV Stick). The home PC installs it over Wi‑Fi, so this works from anywhere, but the TV must be on the same network as the home PC. No Downloader or USB stick needed. With the app, the TV keeps playing when the PC is off.</p>
+  <div class="seg" id="in_seg" style="margin-bottom:8px"><button data-k="g" class="on">Google TV / Android TV</button> <button data-k="f">Fire TV</button></div>
+  <div class="note" id="in_steps_g">
+    <b>1. Turn on debugging (once per TV)</b><br>
+    Settings → System → About → select <b>Android TV OS build</b> 7 times, until it says you're a developer.<br>
+    Then Settings → System → <b>Developer options</b> → turn on <b>USB debugging</b> (and <b>Network debugging</b> if it's there).<br>
+    <b>2. Find the TV's IP address</b><br>Settings → Network &amp; Internet → your Wi‑Fi network → <b>IP address</b>.
+  </div>
+  <div class="note" id="in_steps_f" style="display:none">
+    <b>1. Turn on debugging (once per TV)</b><br>
+    Settings → <b>My Fire TV</b> → About → select the device name (e.g. "Fire TV Stick") 7 times, until it says you're a developer.<br>
+    Then Settings → My Fire TV → <b>Developer options</b> → turn on <b>ADB debugging</b>.<br>
+    <b>2. Find the TV's IP address</b><br>Settings → My Fire TV → About → <b>Network</b>.
+  </div>
+  <p style="margin:12px 0 6px"><b>3. Type the IP address and press Install</b></p>
+  <div style="display:flex;gap:8px"><input id="installip" style="flex:1" inputmode="decimal" placeholder="e.g. 192.168.1.45"><button class="primary" onclick="installAt()">Install</button></div>
+  <p class="hint">The first time, someone at the TV must press <b>Allow</b> (tick "Always allow") when it asks about debugging. The app then opens by itself.</p>
+  <div id="in_status" class="hint" style="display:none;white-space:pre-wrap;background:#0b0d12;border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:12px"></div>
+  <div id="in_players"></div>
+  <div class="actions"><button onclick="$('dlginst').close()">Close</button></div>
+</dialog>
+
 <!-- DISPLAY DIALOG -->
 <dialog id="dlgdev">
   <h3 id="devtitle">Display</h3>
@@ -353,7 +394,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function fmtSize(b){ return b > 1e9 ? (b/1e9).toFixed(1)+' GB' : b > 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.round(b/1e3)+' KB'; }
 function fmtDur(s){ s = Math.round(s); return s >= 3600 ? Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m' : Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
-var CW_REMOTE = true; var CW_PAGE = '2.9';  // true in the website copy (remote/index.html): everything goes through Supabase
+var CW_REMOTE = true; var CW_PAGE = '2.9.3';  // true in the website copy (remote/index.html): everything goes through Supabase
 async function api(url, body) {
   var j;
   if (CW_REMOTE) { j = await R.call('POST', url, body || {}); }
@@ -426,6 +467,52 @@ async function loadReport() {
   }).join('') : '<div class="empty">Nothing went wrong. 🎉</div>';
 }
 
+// ---------- install the website as an app on the phone
+var APP_PROMPT = null;
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP_PROMPT = e; showAppBtn(); });
+window.addEventListener('appinstalled', function(){ APP_PROMPT = null; showAppBtn(); });
+function appInstalled() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function showAppBtn() {
+  if (!CW_REMOTE) return;
+  var can = !appInstalled() && (APP_PROMPT || isIOS() || /Android/.test(navigator.userAgent));
+  $('appbtn').style.display = can ? '' : 'none';
+  $('loginappbtn').style.display = can ? '' : 'none';
+  $('appsec').style.display = '';
+  $('appsecbody').innerHTML = appInstalled() ? '<p class="ok">✓ You\'re using the CastWall app.</p>'
+    : '<button class="primary" onclick="installPhoneApp()">📱 Install CastWall app</button>';
+}
+async function installPhoneApp() {
+  if (APP_PROMPT) {
+    APP_PROMPT.prompt();
+    try { await APP_PROMPT.userChoice; } catch (e) {}
+    APP_PROMPT = null; showAppBtn(); return;
+  }
+  var steps;
+  if (isIOS()) {
+    // the home-screen app starts with its own storage: give it the Supabase address so you only type email + password
+    if (R.url && R.key) { try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {} }
+    $('app_dev').textContent = /iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && !/iPhone/.test(navigator.userAgent) ? 'iPad' : 'iPhone';
+    steps = '<ol style="line-height:1.9;padding-left:20px">' +
+      '<li>Make sure this page is open in <b>Safari</b>.</li>' +
+      '<li>Tap the <b>Share</b> button <span style="font-size:18px">⬆︎</span> (bottom of the screen, or top-right on iPad).</li>' +
+      '<li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>' +
+      '<li>Open <b>CastWall</b> from your home screen and log in once.</li></ol>' +
+      '<p class="hint">To get alerts on an iPhone, turn them on from the home-screen app: Settings → Alerts on your phone.</p>';
+  } else if (/Android/.test(navigator.userAgent)) {
+    $('app_dev').textContent = 'phone';
+    steps = '<ol style="line-height:1.9;padding-left:20px">' +
+      '<li>Open this page in <b>Chrome</b>.</li>' +
+      '<li>Tap the <b>⋮</b> menu (top-right).</li>' +
+      '<li>Tap <b>Install app</b> (or <b>Add to Home screen</b> → <b>Install</b>).</li></ol>' +
+      '<p class="hint">If the menu only offers a shortcut, wait a few seconds on this page and try again.</p>';
+  } else {
+    $('app_dev').textContent = 'computer';
+    steps = '<p>In <b>Chrome</b> or <b>Edge</b>, click the install icon at the right end of the address bar, or open the browser menu and choose <b>Install CastWall</b> (Edge: Apps → Install this site as an app).</p>';
+  }
+  $('app_steps').innerHTML = steps;
+  $('dlgapp').showModal();
+}
+
 // ---------- alerts on your phone
 var AL = null, MYSUB = null;
 function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
@@ -455,7 +542,7 @@ function renderAlerts() {
               : '<button class="primary" onclick="alertsOn()">Turn on alerts on this device</button> ';
   } else if (CW_REMOTE && isIOS()) {
     h += '<div class="note" style="margin-bottom:8px"><b>On iPhone / iPad:</b> tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Open CastWall from your home screen, log in, and come back here to turn on alerts. (Apple only allows alerts for websites on the home screen.)</div>';
-    try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {}
+    if (R.url && R.key) { try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {} }
   } else if (CW_REMOTE) {
     h += '<p class="hint">This browser can\'t show alerts. Use Chrome on Android, Safari on iPhone (from the home screen), or Chrome / Edge on a computer.</p>';
   } else {
@@ -578,7 +665,13 @@ var R = {
     return t ? JSON.parse(t) : null;
   },
   row: function() { var c = this.cur; return this.rows.find(function(r){ return r.hub_id === c; }); },
-  online: function(r) { return r && Date.now() - (r.data.pushed_at || 0) * 1000 < 45000; },
+  seen: {},
+  online: function(r) {
+    if (!r || !r.data) return false;
+    var s = this.seen[r.hub_id];
+    if (s && s.at && Date.now() - s.at < 60000) return true;  // its report changed in the last minute (whatever the clocks say)
+    return Date.now() - (r.data.pushed_at || 0) * 1000 < 60000;
+  },
   load: async function() {
     var rows;
     try { rows = await this.sb('GET', '/rest/v1/castwall_state?select=' + (this.legacy ? 'data,updated_at' : 'hub_id,data,updated_at')); }
@@ -594,6 +687,12 @@ var R = {
       var pick = (homes.length ? homes : this.rows).slice().sort(function(a, b){ return (b.data.pushed_at || 0) - (a.data.pushed_at || 0); })[0];
       this.cur = pick.hub_id; this.st('cw_hub', this.cur);
     }
+    var self = this;
+    this.rows.forEach(function(r){
+      var s = self.seen[r.hub_id], p = r.data.pushed_at;
+      if (!s) self.seen[r.hub_id] = {p: p, at: 0};
+      else if (s.p !== p) { s.p = p; s.at = Date.now(); }
+    });
     this.lastLoad = Date.now();
     this.renderPicker();
   },
@@ -635,8 +734,13 @@ var R = {
     if (method === 'GET' && !j.error && j.reply === undefined && j._noreply) return {error: 'Supabase needs the CastWall update script (see the message at the top).'};
     return j;
   },
+  fresh: async function() {
+    // the page stops refreshing while a window (e.g. the schedule editor) is open, so check again now
+    if (Date.now() - this.lastLoad > 5000) { try { await this.load(); } catch (e) {} }
+    return this.row();
+  },
   cmd: async function(cmd, timeoutMs) {
-    var r = this.row();
+    var r = await this.fresh();
     if (!r) return {ok: false, error: 'No CastWall PC is connected to this account yet.'};
     if (!this.online(r)) return {ok: false, error: (r.data.hub_name || 'That PC') + ' is offline right now, so it can\'t do that. Try again when it\'s switched on.'};
     var row;
@@ -664,7 +768,7 @@ var R = {
     // that CastWall joins back together on the PC.
     var self = this, PIECE = 45 * 1024 * 1024;
     return new Promise(async function(resolve) {
-      var r = self.row();
+      var r = await self.fresh();
       if (!r || !self.online(r)) return resolve({ok: false, error: 'That PC is offline right now.'});
       if (file.size > 900 * 1024 * 1024) return resolve({ok: false, error: 'Over 900 MB: too big for Supabase\'s free storage (1 GB). Upload this one on the PC itself.'});
       var safe = file.name.replace(/[^\w.\- ]/g, '_');
@@ -864,7 +968,42 @@ async function installApp() {
   if (j.ok) { $('d_installmsg').textContent = 'Installing… watch the TV for an "Allow" prompt. Progress shows in Activity on the Displays tab.'; }
 }
 async function forgetDev() { if (confirm('Remove this display from CastWall? It will come back if found on the next scan.')) { await api('/api/device/forget', {id: editingDev}); $('dlgdev').close(); } }
-async function installAt() { var h = $('installip').value.trim(); if (!h) return; var j = await api('/api/install_app_ip', {host: h}); if (j.ok) alert('Installing on ' + h + '. Look at the TV for an "Allow" prompt; progress shows in Activity below.'); }
+var INST = {host: '', until: 0, timer: null};
+document.querySelectorAll('#in_seg button').forEach(function(b){ b.onclick = function(){
+  document.querySelectorAll('#in_seg button').forEach(function(x){ x.classList.toggle('on', x === b); });
+  $('in_steps_g').style.display = b.dataset.k === 'g' ? '' : 'none'; $('in_steps_f').style.display = b.dataset.k === 'f' ? '' : 'none'; }; });
+function openInstall() {
+  var pl = (S && S.devices || []).filter(function(d){ return d.kind === 'player'; });
+  $('in_players').innerHTML = pl.length ? '<p style="margin:14px 0 6px"><b>TVs that already have the app</b> (update them to the latest version):</p>' + pl.map(function(d){
+    return '<div class="card"><span class="dot ' + (d.online ? 'on' : '') + '"></span><div class="grow"><div class="t">' + esc(d.name) + '</div><div class="s">' + esc(d.address || '') + (d.online ? '' : ' · offline') + '</div></div>' +
+      '<button onclick="updateApp(\'' + esc(d.id) + '\', \'' + esc(d.address || '') + '\')">Update app</button></div>'; }).join('') : '';
+  if (!INST.until || Date.now() > INST.until) $('in_status').style.display = 'none';
+  $('dlginst').showModal();
+}
+function watchInstall(host) {
+  INST.host = host; INST.until = Date.now() + 180000;
+  $('in_status').style.display = ''; $('in_status').textContent = 'Asking the home PC to install on ' + host + '…';
+  clearInterval(INST.timer);
+  INST.timer = setInterval(async function(){
+    if (Date.now() > INST.until) { clearInterval(INST.timer); return; }
+    var st = null; try { st = await getJSON('/api/state'); } catch (e) {}  // the page pauses refreshing while this window is open
+    var lines = (st && st.log || []).filter(function(l){ return l.indexOf(INST.host) >= 0 || (INST.name && l.indexOf(INST.name + ':') >= 0); });
+    if (lines.length) $('in_status').textContent = lines.slice(-6).join('\n');
+    var last = lines.length ? lines[lines.length - 1].toLowerCase() : '';
+    if (/installed|will appear on the displays list/.test(last)) { clearInterval(INST.timer); $('in_status').textContent += '\n\n✓ Done. The app should be open on the TV now.'; }
+  }, CW_REMOTE ? 3000 : 1500);
+}
+async function installAt() {
+  var h = $('installip').value.trim(); if (!h) { $('installip').focus(); return; }
+  INST.name = '';
+  var j = await api('/api/install_app_ip', {host: h});
+  if (j.ok) watchInstall(h.replace(/^https?:\/\//, '').split('/')[0].split(':')[0]);
+}
+async function updateApp(id, addr) {
+  INST.name = devName(id);
+  var j = await api('/api/device/install_app', {id: id});
+  if (j.ok) watchInstall(addr || INST.name);
+}
 function addManual() { var u = $('manualurl').value.trim(); if (u) api('/api/device/manual', {location: u}); }
 
 // ---------- channels
@@ -1130,7 +1269,11 @@ async function changePw() {
 }
 
 (async function start() {
-  if (CW_REMOTE) { R.init(); return R.start(); }
+  if (CW_REMOTE) {
+    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(function(){});
+    showAppBtn();
+    R.init(); return R.start();
+  }
   var a = await (await fetch('/api/auth')).json();
   S.local = a.local;
   if (!a.ok) await showLogin(); else if (!a.has_password) { setTimeout(function(){ if (confirm('Set a password now so you can manage CastWall from your phone or other computers?')) { document.querySelector('#nav button[data-tab="settings"]').click(); $('pw_new').focus(); } }, 800); }
