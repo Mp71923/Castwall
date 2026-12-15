@@ -152,7 +152,7 @@
       <div class="s">Runs quietly in the background after Windows signs in. Turn on "automatic sign-in" too if this PC should also recover from power cuts.</div></div>
       <input type="checkbox" id="startup" onchange="api('/api/startup',{on:this.checked})" style="transform:scale(1.4)"></div>
     <h2 style="font-size:16px;margin-top:22px">This home PC</h2>
-    <div class="row"><label>Name</label><div style="display:flex;gap:6px"><input id="hub_name" placeholder="e.g. Home, Shop, Office"><button onclick="saveHubName()">Save</button></div></div>
+    <div class="row"><label>Name</label><div style="display:flex;gap:6px"><input id="hub_name" placeholder="this computer's name"><button onclick="saveHubName()">Save</button></div></div>
     <p class="hint" id="hub_rolehint"></p>
     <h2 style="font-size:16px;margin-top:22px">TV app (keeps playing with CastWall off)</h2>
     <p class="hint">For Google TV / Android TV (most Kogan and Philips smart TVs). On the TV, install <b>Downloader</b> from the Play Store, open it and enter:<br>
@@ -485,31 +485,49 @@ var R = {
     return {ok: false, error: 'The PC didn\'t answer in time. Check it\'s on and try again.'};
   },
   upload: function(file, onprog) {
-    var self = this;
+    // Supabase's free plan takes files up to 50 MB, so bigger ones go up in 45 MB pieces
+    // that CastWall joins back together on the PC.
+    var self = this, PIECE = 45 * 1024 * 1024;
     return new Promise(async function(resolve) {
       var r = self.row();
       if (!r || !self.online(r)) return resolve({ok: false, error: 'That PC is offline right now.'});
-      if (file.size > 50 * 1024 * 1024) return resolve({ok: false, error: 'Over 50 MB: Supabase\'s free plan can\'t take files that big. Upload this one on the PC itself.'});
-      var tok; try { tok = await self.token(); } catch (e) { return resolve({ok: false, error: 'Please log in again.'}); }
+      if (file.size > 900 * 1024 * 1024) return resolve({ok: false, error: 'Over 900 MB: too big for Supabase\'s free storage (1 GB). Upload this one on the PC itself.'});
       var safe = file.name.replace(/[^\w.\- ]/g, '_');
-      var path = (self.sess.uid || 'me') + '/' + self.cur + '/' + Date.now() + '-' + safe;
+      var base = (self.sess.uid || 'me') + '/' + self.cur + '/' + Date.now() + '-' + safe;
+      var count = Math.max(1, Math.ceil(file.size / PIECE)), parts = [];
+      for (var i = 0; i < count; i++) {
+        var path = count === 1 ? base : base + '.part' + String(i).padStart(3, '0');
+        var res = await self.putPiece(path, file.slice(i * PIECE, Math.min(file.size, (i + 1) * PIECE)), file.type, function(done) {
+          if (onprog) onprog(Math.round((i * PIECE + done) / file.size * 90));
+        });
+        if (!res.ok) {
+          if (parts.length) { try { await self.sb('DELETE', '/storage/v1/object/castwall-uploads', {prefixes: parts}); } catch (e) {} }
+          return resolve(res);
+        }
+        parts.push(path);
+      }
+      if (onprog) onprog(95);
+      resolve(await self.cmd({action: 'fetch_upload', parts: parts, name: file.name}, 120000 + file.size / 1024 / 1024 * 3000));
+    });
+  },
+  putPiece: function(path, blob, type, onbytes) {
+    var self = this;
+    return new Promise(async function(resolve) {
+      var tok; try { tok = await self.token(); } catch (e) { return resolve({ok: false, error: 'Please log in again.'}); }
       var x = new XMLHttpRequest();
       x.open('POST', self.url + '/storage/v1/object/castwall-uploads/' + path.split('/').map(encodeURIComponent).join('/'));
       x.setRequestHeader('Authorization', 'Bearer ' + tok); x.setRequestHeader('apikey', self.key);
-      x.setRequestHeader('x-upsert', 'true'); x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-      x.upload.onprogress = function(e){ if (e.lengthComputable && onprog) onprog(Math.round(e.loaded / e.total * 90)); };
-      x.onload = async function() {
-        if (x.status >= 300) {
-          var m = x.responseText; try { var j = JSON.parse(m); m = j.message || j.error || m; } catch (e) {}
-          if (/bucket/i.test(m)) m = 'Uploads need the CastWall update script in Supabase (see Settings on the PC).';
-          if (/exceed|too large|maximum/i.test(m)) m = 'That file is too big for Supabase\'s free plan (50 MB). Upload it on the PC itself.';
-          return resolve({ok: false, error: m});
-        }
-        if (onprog) onprog(95);
-        resolve(await self.cmd({action: 'fetch_upload', path: path, name: file.name}, 180000));
+      x.setRequestHeader('x-upsert', 'true'); x.setRequestHeader('Content-Type', type || 'application/octet-stream');
+      x.upload.onprogress = function(e){ if (e.lengthComputable && onbytes) onbytes(e.loaded); };
+      x.onload = function() {
+        if (x.status < 300) return resolve({ok: true});
+        var m = x.responseText; try { var j = JSON.parse(m); m = j.message || j.error || m; } catch (e) {}
+        if (/bucket/i.test(m)) m = 'Uploads need the CastWall update script in Supabase (see Settings on the PC).';
+        if (/quota|storage size|limit/i.test(m)) m = 'Supabase\'s free storage is full right now. Try again in a minute, or upload it on the PC.';
+        resolve({ok: false, error: m});
       };
       x.onerror = function(){ resolve({ok: false, error: 'upload failed (connection)'}); };
-      x.send(file);
+      x.send(blob);
     });
   },
   start: async function() {
@@ -566,7 +584,7 @@ function chName(id){ var c = S.channels.find(function(x){ return x.id === id; })
 function devName(id){ var d = S.devices.find(function(x){ return x.id === id; }); return d ? d.name : '(removed TV)'; }
 
 function render() {
-  $('hubinfo').textContent = (CW_REMOTE ? 'website ' + CW_PAGE + ' · PC ' : '') + 'v' + (S.version || '?') + (CW_REMOTE ? '' : ' · on ' + S.hostname + ' (' + S.platform + ')');
+  $('hubinfo').textContent = (CW_REMOTE ? 'website ' + CW_PAGE + ' · PC ' : '') + 'v' + (S.version || '?') + (CW_REMOTE ? '' : ' · on ' + ((S.hub || {}).name || S.hostname) + ' (' + S.platform + ')');
   $('clock').textContent = S.now;
   $('logoutbtn').style.display = S.local ? 'none' : '';
   document.querySelectorAll('.baseurl').forEach(function(e){ e.textContent = S.base; });
@@ -621,7 +639,7 @@ function render() {
   $('startup').checked = !!S.startup;
   renderRemote();
   renderHub();
-  $('hubnote').innerHTML = 'CastWall is running on <b>'+esc(S.hostname)+'</b>. Videos, pictures, websites and schedules keep going for as long as <b>this device</b> is switched on; your other computers can be off. ' +
+  $('hubnote').innerHTML = 'CastWall is running on <b>'+esc((S.hub || {}).name || S.hostname)+'</b>. Videos, pictures, websites and schedules keep going for as long as <b>this device</b> is switched on; your other computers can be off. ' +
     (w ? 'If this is the PC you want to turn off, run CastWall on a Raspberry Pi or a small always-on PC instead (see README), then manage it from here at its address.' : 'Manage it from any phone or computer at the address below.');
 }
 
@@ -747,7 +765,7 @@ function uploadFiles(files, toPlaylist) {
     el.className = 'hint'; el.innerHTML = esc(f.name) + ' <span>0%</span><div class="prog"><div style="width:0"></div></div>'; box.appendChild(el);
     function prog(p) { el.querySelector('span').textContent = p+'%'; el.querySelector('.prog div').style.width = p+'%'; }
     async function done(j) {
-      if (j.ok) { el.remove(); MEDIA = await getJSON('/api/media'); if (toPlaylist) { var m = MEDIA.find(function(q){ return q.name === j.name; }); plItems.push(m && m.image ? {file:j.name, duration:10} : {file:j.name}); renderPlist(); } loadMedia(); }
+      if (j.ok) { el.remove(); if (toPlaylist) { MEDIA = await getJSON('/api/media'); }; if (toPlaylist) { var m = MEDIA.find(function(q){ return q.name === j.name; }); plItems.push(m && m.image ? {file:j.name, duration:10} : {file:j.name}); renderPlist(); } loadMedia(); }
       else { el.innerHTML = '<span class="err">'+esc(f.name)+': '+esc(j.error || 'upload failed')+'</span>'; }
     }
     if (CW_REMOTE) { R.upload(f, prog).then(done); return; }
