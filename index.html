@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CastWall</title>
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   :root { --bg:#0f1115; --panel:#171a21; --panel2:#1d212a; --line:#2a2f3a; --text:#e8eaf0; --dim:#8a91a3; --accent:#4f8cff; --ok:#3ecf8e; --bad:#ff6b6b; --warn:#f5b041; }
   * { box-sizing:border-box; }
@@ -39,6 +45,17 @@
   .badge.live { background:#3a2c12; color:var(--warn); } .badge.always { background:#123326; color:var(--ok); }
   .err { color:var(--bad); } .ok { color:var(--ok); }
   .empty { color:var(--dim); padding:18px 4px; }
+  .thumb { width:112px; height:63px; object-fit:cover; border-radius:6px; background:#000; flex:none; border:1px solid var(--line); cursor:zoom-in; }
+  @media (max-width:560px) { #devices .card { flex-wrap:wrap; } #devices .card .grow { min-width:150px; } #devices .card select { flex:1; } .thumb { width:88px; height:50px; } }
+  .thumb.empty { display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:11px; cursor:default; }
+  .bars { height:8px; border-radius:4px; background:#262b37; overflow:hidden; display:flex; margin-top:6px; }
+  .bars i { display:block; height:100%; } .bars i.ok { background:var(--ok); } .bars i.bad { background:var(--bad); }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-width:130px; }
+  .stat b { display:block; font-size:20px; } .stat span { color:var(--dim); font-size:12px; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ev { display:flex; gap:10px; padding:7px 2px; border-bottom:1px solid var(--line); font-size:13px; }
+  .ev .w { color:var(--dim); white-space:nowrap; min-width:92px; }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px; }
   #log { font:12px ui-monospace,Consolas,monospace; color:var(--dim); white-space:pre-wrap; max-height:220px; overflow:auto; margin:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
   dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; width:min(580px,94vw); padding:18px; max-height:92vh; }
@@ -98,8 +115,10 @@
   <button data-tab="channels">Channels</button>
   <button data-tab="schedules">Schedules</button>
   <button data-tab="media">Media</button>
+  <button data-tab="reports">Reports</button>
   <button data-tab="settings">Settings</button>
 </nav>
+<div id="thumbbig" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:60;align-items:center;justify-content:center;flex-direction:column;gap:10px"><img style="max-width:94vw;max-height:80vh;border-radius:8px"><span style="color:#ccc"></span></div>
 <main>
   <div id="rmbanner" style="display:none;border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid #7a5a1a;background:#2a2112"></div>
   <div id="hubbanner"></div>
@@ -144,6 +163,17 @@
     <div id="medialist"></div>
   </section>
 
+  <!-- REPORTS -->
+  <section class="tab" id="tab-reports">
+    <div class="bar"><h2>Reports</h2><span class="sp"></span>
+      <span class="seg" id="rp_seg"><button data-r="today" class="on">Today</button> <button data-r="yesterday">Yesterday</button> <button data-r="7">7 days</button> <button data-r="30">30 days</button></span></div>
+    <p class="hint">How long each display was showing its channel, and how long it had problems (switched off, lost Wi‑Fi, app closed) while it should have been showing something. Times when a display was meant to be off don't count.</p>
+    <div class="stats" id="rp_stats"></div>
+    <div id="rp_displays"></div>
+    <h2 style="font-size:15px;margin-top:18px">What happened</h2>
+    <div id="rp_events"></div>
+  </section>
+
   <!-- SETTINGS -->
   <section class="tab" id="tab-settings">
     <h2 style="font-size:16px">Where CastWall is running</h2>
@@ -173,6 +203,7 @@
       <div class="row"><label>anon / publishable key</label><input id="rm_key" placeholder="eyJ… or sb_publishable_…"></div>
       <div class="row"><label>Email</label><input id="rm_email" type="email"></div>
       <div class="row"><label>Password</label><input id="rm_pw" type="password"></div>
+      <div class="row"><label></label><label style="font-weight:normal"><input id="rm_remember" type="checkbox" checked> Stay connected: if Supabase ever signs this PC out, sign back in by itself (password kept on this PC only, encrypted by Windows)</label></div>
       <button class="primary" onclick="remoteConnect()">Connect</button> <span id="rm_msg" class="hint"></span>
       <p class="hint">Set it up before this version? Run the <button class="small" onclick="copySql('update.sql')">Copy update script</button> in Supabase's SQL Editor once.</p>
     </div>
@@ -188,6 +219,10 @@
           <p class="hint">Scan the code with your phone's camera, then add the page to your home screen.</p></div>
       </div>
     </div>
+    <h2 style="font-size:16px;margin-top:22px">Alerts on your phone</h2>
+    <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website.</p>
+    <div id="al_box"><p class="hint" id="al_status">Loading…</p></div>
+
     <h2 style="font-size:16px;margin-top:22px">Control panel password</h2>
     <div class="row"><label>Current password</label><input id="pw_old" type="password"></div>
     <div class="row"><label>New password</label><input id="pw_new" type="password"></div>
@@ -318,7 +353,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function fmtSize(b){ return b > 1e9 ? (b/1e9).toFixed(1)+' GB' : b > 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.round(b/1e3)+' KB'; }
 function fmtDur(s){ s = Math.round(s); return s >= 3600 ? Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m' : Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
-var CW_REMOTE = true; var CW_PAGE = '2.7';  // true in the website copy (remote/index.html): everything goes through Supabase
+var CW_REMOTE = true; var CW_PAGE = '2.9';  // true in the website copy (remote/index.html): everything goes through Supabase
 async function api(url, body) {
   var j;
   if (CW_REMOTE) { j = await R.call('POST', url, body || {}); }
@@ -336,6 +371,143 @@ async function getJSON(url) {
   if (r.status === 401) { showLogin(); throw new Error('login'); }
   return r.json();
 }
+// ---------- live thumbnails
+var THUMBS = {}, thumbBusy = false, lastThumb = 0;
+function thumbHtml(d) {
+  if (!d.channel) return '';
+  var t = THUMBS[d.id];
+  if (t && t.img && t.channel === d.channel) return '<img class="thumb" src="'+t.img+'" alt="" title="What it\'s showing (tap to enlarge)" onclick="bigThumb(\''+esc(d.id)+'\')">';
+  return '<div class="thumb empty">'+(t ? 'no picture' : '…')+'</div>';
+}
+function bigThumb(id) {
+  var t = THUMBS[id]; if (!t || !t.img) return;
+  var w = $('thumbbig'); w.querySelector('img').src = t.img;
+  w.querySelector('span').textContent = devName(id) + ' · ' + chName(t.channel) + ' · ' + new Date(t.at * 1000).toLocaleTimeString();
+  w.style.display = 'flex';
+}
+async function loadThumbs() {
+  if (thumbBusy || document.hidden || !S || !S.devices || !$('tab-displays').classList.contains('on')) return;
+  if (!S.devices.some(function(d){ return d.channel; })) return;
+  if (Date.now() - lastThumb < (CW_REMOTE ? 12000 : 5000)) return;
+  if (CW_REMOTE && !R.online(R.row() || {data: {}})) return;
+  thumbBusy = true; lastThumb = Date.now();
+  try { var j = await getJSON('/api/thumbs'); if (j && typeof j === 'object' && !j.error && j.ok !== false) { THUMBS = j; render(); } } catch (e) {}
+  thumbBusy = false;
+}
+setInterval(loadThumbs, 1000);
+
+// ---------- reports
+var RP_RANGE = 'today';
+document.querySelectorAll('#rp_seg button').forEach(function(b){ b.onclick = function(){
+  RP_RANGE = b.dataset.r; document.querySelectorAll('#rp_seg button').forEach(function(x){ x.classList.toggle('on', x === b); }); loadReport(); }; });
+function fmtMin(m) { m = Math.round(m || 0); if (m < 60) return m + ' min'; var h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); }
+function stat(v, l) { return '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>'; }
+var EV_ICON = {offline: '⚠️', back: '✅', schedule: '⏰', pc_down: '💻', pc_back: '💻'};
+async function loadReport() {
+  $('rp_displays').innerHTML = '<div class="empty">Loading…</div>';
+  var j; try { j = await getJSON('/api/report?range=' + RP_RANGE); } catch (e) { j = {error: e.message}; }
+  if (!j || j.error || !j.displays) { $('rp_displays').innerHTML = '<div class="empty">' + esc((j && j.error) || 'Couldn\'t load the report') + '</div>'; $('rp_stats').innerHTML = ''; $('rp_events').innerHTML = ''; return; }
+  var ok = 0, bad = 0; j.displays.forEach(function(r){ ok += r.ok; bad += r.bad; });
+  var up = ok + bad ? Math.round(1000 * ok / (ok + bad)) / 10 : null;
+  var nal = j.events.filter(function(e){ return e.kind === 'offline' || e.kind === 'schedule' || e.kind === 'pc_down'; }).length;
+  $('rp_stats').innerHTML = stat(fmtMin(ok), 'showing content') + stat(fmtMin(bad), 'with problems') + stat(up === null ? '–' : up + '%', 'working') + stat(nal, 'alerts');
+  $('rp_displays').innerHTML = j.displays.length ? j.displays.map(function(r){
+    var t = (r.ok + r.bad) || 1;
+    return '<div class="card"><span class="dot ' + (r.bad >= 1 ? 'err' : 'on') + '"></span><div class="grow"><div class="t">' + esc(r.name) + '</div>' +
+      '<div class="s">Showing ' + fmtMin(r.ok) + (r.bad >= 1 ? ' · <span class="err">problems ' + fmtMin(r.bad) + '</span>' : ' · no problems') + '</div>' +
+      '<div class="bars"><i class="ok" style="width:' + (100 * r.ok / t) + '%"></i><i class="bad" style="width:' + (100 * r.bad / t) + '%"></i></div></div>' +
+      '<b style="font-size:16px">' + (r.uptime === null ? '–' : r.uptime + '%') + '</b></div>';
+  }).join('') : '<div class="empty">Nothing recorded for this period yet. Displays are counted while they have a channel.</div>';
+  var oneDay = RP_RANGE === 'today' || RP_RANGE === 'yesterday';
+  $('rp_events').innerHTML = j.events.length ? j.events.map(function(e){
+    var d = new Date(e.t * 1000);
+    var w = oneDay ? d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    return '<div class="ev"><span class="w">' + w + '</span><span>' + (EV_ICON[e.kind] || '•') + '</span><span>' + esc(e.text) + '</span></div>';
+  }).join('') : '<div class="empty">Nothing went wrong. 🎉</div>';
+}
+
+// ---------- alerts on your phone
+var AL = null, MYSUB = null;
+function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function pushOK() { return CW_REMOTE && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function b64uBytes(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function bytesB64u(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function guessDevice() {
+  var u = navigator.userAgent;
+  var dev = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || isIOS() ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'This device';
+  return dev;
+}
+async function loadAlerts() {
+  var j; try { j = await getJSON('/api/alerts'); } catch (e) { j = {error: e.message}; }
+  AL = j; MYSUB = null;
+  if (pushOK()) { try { var reg = await navigator.serviceWorker.getRegistration(); var sub = reg && await reg.pushManager.getSubscription(); MYSUB = sub ? sub.endpoint : null; } catch (e) {} }
+  renderAlerts();
+}
+function alCb(k, label) { return '<label><input type="checkbox" id="al_' + k + '" ' + (AL.prefs[k] ? 'checked' : '') + ' onchange="savePrefs()"> ' + label + '</label>'; }
+function renderAlerts() {
+  var b = $('al_box'), j = AL;
+  if (!j || j.error || !j.prefs) { b.innerHTML = '<p class="hint err">' + esc((j && j.error) || 'Couldn\'t load alert settings') + '</p>'; return; }
+  if (!j.connected) { b.innerHTML = '<p class="hint">Connect <b>Control from anywhere</b> first (above): alerts go through it.</p>'; return; }
+  var mine = MYSUB && j.subs.some(function(s){ return MYSUB.slice(-24) === s.endpoint_tail; });
+  var h = '';
+  if (pushOK() && !(isIOS() && !navigator.standalone)) {
+    h += mine ? '<p class="ok" style="margin:4px 0 8px">✓ This device gets alerts.</p><button onclick="alertsOff()">Turn off on this device</button> '
+              : '<button class="primary" onclick="alertsOn()">Turn on alerts on this device</button> ';
+  } else if (CW_REMOTE && isIOS()) {
+    h += '<div class="note" style="margin-bottom:8px"><b>On iPhone / iPad:</b> tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Open CastWall from your home screen, log in, and come back here to turn on alerts. (Apple only allows alerts for websites on the home screen.)</div>';
+    try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {}
+  } else if (CW_REMOTE) {
+    h += '<p class="hint">This browser can\'t show alerts. Use Chrome on Android, Safari on iPhone (from the home screen), or Chrome / Edge on a computer.</p>';
+  } else {
+    h += '<p class="hint">Alerts are turned on from your phone: open your CastWall website on it (the link or QR code under <b>Control from anywhere</b>), go to <b>Settings → Alerts on your phone</b> and tap <b>Turn on alerts on this device</b>.</p>';
+  }
+  if (j.subs.length) h += '<button onclick="testAlert()">Send a test alert</button>';
+  h += '<div style="margin-top:12px">' + (j.subs.length ? j.subs.map(function(s){
+    var me = MYSUB && MYSUB.slice(-24) === s.endpoint_tail;
+    return '<div class="card"><span class="dot on"></span><div class="grow"><div class="t">' + esc(s.name) + (me ? '<span class="badge">this device</span>' : '') + '</div>' +
+      '<div class="s">Gets alerts · added ' + (s.added ? new Date(s.added * 1000).toLocaleDateString() : '') + '</div></div>' +
+      '<button class="danger" onclick="removeSub(\'' + esc(s.id) + '\')">Remove</button></div>';
+  }).join('') : '<p class="hint">No phone gets alerts yet.</p>') + '</div>';
+  var p = j.prefs;
+  h += '<div class="checks" style="margin-top:8px;display:grid;gap:9px;max-height:none;overflow:visible">' +
+    '<label><input type="checkbox" id="al_displays" ' + (p.displays ? 'checked' : '') + ' onchange="savePrefs()"> A display stops showing its channel for <input id="al_after_min" type="number" min="1" max="60" value="' + p.after_min + '" style="width:58px" onchange="savePrefs()"> minutes (and when it\'s back)</label>' +
+    alCb('schedules', 'A schedule can\'t run (channel deleted, TV won\'t turn on)') +
+    alCb('pcs', 'A PC stops reporting (another connected PC tells you)') +
+    '<label><input type="checkbox" id="al_daily" ' + (p.daily ? 'checked' : '') + ' onchange="savePrefs()"> Daily report at <input id="al_daily_time" type="time" value="' + esc(p.daily_time) + '" style="width:110px" onchange="savePrefs()"></label>' +
+    alCb('weekly', 'Weekly report (Monday morning)') + '</div>';
+  b.innerHTML = h;
+}
+async function savePrefs() {
+  var p = {after_min: +$('al_after_min').value || 3, daily_time: $('al_daily_time').value || '18:00'};
+  ['displays', 'schedules', 'pcs', 'daily', 'weekly'].forEach(function(k){ p[k] = $('al_' + k).checked; });
+  await api('/api/alerts/prefs', {prefs: p});
+}
+async function alertsOn() {
+  try {
+    var perm = await Notification.requestPermission();
+    if (perm !== 'granted') { alert('Notifications are blocked for this site. Allow them in your browser\'s settings for this site, then try again.'); return; }
+    var reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    var k = await R.call('POST', '/api/alerts/keys', {});
+    if (!k || !k.ok) { alert((k && k.error) || 'Couldn\'t set up alerts'); return; }
+    var sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options && sub.options.applicationServerKey && bytesB64u(sub.options.applicationServerKey) !== k.public) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uBytes(k.public)});
+    var name = prompt('Name for this device in the list:', guessDevice());
+    var j = await api('/api/alerts/subscribe', {sub: sub.toJSON(), name: name || guessDevice()});
+    if (j.ok) alert(j.message + '. A confirmation alert should arrive in a moment.');
+  } catch (e) { alert('Couldn\'t turn on alerts: ' + e.message); }
+  loadAlerts();
+}
+async function alertsOff() {
+  try {
+    var reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await api('/api/alerts/unsubscribe', {endpoint: sub.endpoint}); await sub.unsubscribe(); }
+  } catch (e) { alert(e.message); }
+  loadAlerts();
+}
+async function removeSub(id) { if (!confirm('Stop alerts on this device?')) return; await api('/api/alerts/unsubscribe', {id: id}); loadAlerts(); }
+async function testAlert() { var j = await api('/api/alerts/test', {}); if (j.ok) alert(j.message); }
+
 var prevId = null;
 async function previewCh(id) {
   if (!CW_REMOTE) { window.open('/tv/' + id); return; }
@@ -360,6 +532,8 @@ var R = {
     this.st = st;
     var h = new URLSearchParams(location.hash.slice(1));
     if (h.get('u') && h.get('k')) { st('cw_url', h.get('u')); st('cw_key', h.get('k')); history.replaceState(null, '', location.pathname + location.search); }
+    var qs = new URLSearchParams(location.search);  // a home-screen app on iPhone starts from ?u=…&k=…
+    if (qs.get('u') && qs.get('k') && !st('cw_url')) { st('cw_url', qs.get('u')); st('cw_key', qs.get('k')); }
     this.url = (st('cw_url') || '').replace(/\/+$/, ''); this.key = st('cw_key') || '';
     try { this.sess = JSON.parse(st('cw_session') || 'null'); } catch (e) { this.sess = null; }
     this.cur = st('cw_hub');
@@ -448,7 +622,7 @@ var R = {
       var d = Object.assign({channels: [], devices: [], schedules: [], log: []}, r.data);
       var b = $('rmbanner'), on = this.online(r);
       var msg = '';
-      if (!on) msg = '<b>' + esc(d.hub_name || 'This PC') + ' is offline</b> (last seen ' + new Date((d.pushed_at || 0) * 1000).toLocaleString() + '). It may be switched off or asleep. What you see is from then; changes can\'t be made until it\'s back.';
+      if (!on) msg = '<b>' + esc(d.hub_name || 'This PC') + ' is offline</b> (last seen ' + new Date((d.pushed_at || 0) * 1000).toLocaleString() + '). It may be switched off or asleep. What you see is from then; changes can\'t be made until it\'s back.<br>If it is on, open CastWall on that PC (or its control panel from a phone on the same Wi-Fi) and check Settings → Control from anywhere. Once it has CastWall ' + CW_PAGE + ' and is connected with <i>Stay connected</i> ticked, it signs back in by itself.';
       if (this.needUpdate) msg += (msg ? '<br><br>' : '') + '<b>Supabase needs the CastWall update script.</b> On the PC: Settings → Control from anywhere → Copy update script, then run it in Supabase\'s SQL Editor.';
       if (d.version !== undefined && !d.platform) msg += (msg ? '<br><br>' : '') + 'This PC is running an older CastWall. Update it to see everything here.';
       b.innerHTML = msg; b.style.display = msg ? 'block' : 'none';
@@ -476,6 +650,7 @@ var R = {
       try { got = (await this.sb('GET', '/rest/v1/castwall_commands?select=*&id=eq.' + row.id))[0]; } catch (e) { continue; }
       if (got && got.done) {
         this.lastLoad = 0;
+        this.sb('DELETE', '/rest/v1/castwall_commands?id=eq.' + row.id).catch(function(){});
         if (got.reply && typeof got.reply === 'object' && !Array.isArray(got.reply)) return got.reply;
         if (got.reply !== null && got.reply !== undefined) return got.reply;
         return got.ok ? {ok: true, message: got.result, _noreply: !('reply' in got)} : {ok: false, error: got.result || 'It didn\'t work'};
@@ -563,6 +738,9 @@ document.querySelectorAll('#nav button').forEach(function(b){
     document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab); });
     location.hash = b.dataset.tab;
     if (b.dataset.tab === 'media') loadMedia();
+    if (b.dataset.tab === 'reports') loadReport();
+    if (b.dataset.tab === 'settings') loadAlerts();
+    if (b.dataset.tab === 'displays') { lastThumb = 0; loadThumbs(); }
   };
 });
 if (location.hash) { var tb = document.querySelector('#nav button[data-tab="'+location.hash.slice(1)+'"]'); if (tb) tb.click(); }
@@ -595,15 +773,16 @@ function render() {
   // displays
   var opts = '<option value="">— Off —</option>' + S.channels.map(function(c){ return '<option value="'+c.id+'">'+esc(c.name)+'</option>'; }).join('');
   var devs = S.devices.slice().sort(function(a,b){ return (b.online-a.online) || a.name.localeCompare(b.name); });
-  $('devices').innerHTML = devs.length ? devs.map(function(d){
+  var devHtml = devs.length ? devs.map(function(d){
     var st = d.status || '', cls = st.indexOf('error')===0 ? 'err' : st.indexOf('waiting')===0 || st.indexOf('starting')===0 || st.indexOf('preparing')===0 ? 'wait' : (d.channel && d.online ? 'on' : '');
     var pw = (d.power.methods||[]).length ? '<span class="badge" title="CastWall can turn this TV on/off">power control</span>' : '';
     var sch = S.schedules.some(function(r){ return r.enabled && r.displays.indexOf(d.id) >= 0; }) ? '<span class="badge" title="Has a schedule">scheduled</span>' : '';
-    return '<div class="card '+(d.online?'':'off')+'"><span class="dot '+cls+'"></span><div class="grow"><div class="t">'+esc(d.name)+'<span class="badge">'+(KIND[d.kind]||d.kind)+'</span>'+pw+sch+'</div>'+
+    return '<div class="card '+(d.online?'':'off')+'"><span class="dot '+cls+'"></span>'+thumbHtml(d)+'<div class="grow"><div class="t">'+esc(d.name)+'<span class="badge">'+(KIND[d.kind]||d.kind)+'</span>'+pw+sch+'</div>'+
       '<div class="s '+(cls==='err'?'err':'')+'" title="'+esc(st)+'">'+esc(d.address)+' · '+(d.online||d.channel ? esc(st) : 'not found (switched off?)')+'</div></div>'+
       '<select data-dev="'+esc(d.id)+'" onchange="api(\'/api/assign\',{device:this.dataset.dev,channel:this.value})">'+opts+'</select>'+
       '<button title="Settings" onclick="editDev(\''+esc(d.id)+'\')">⚙</button></div>';
   }).join('') : '<div class="empty">'+(S.scanning?'Looking for TVs…':'No displays yet. Press “Scan for TVs”.')+'</div>';
+  if ($('devices')._h !== devHtml || document.activeElement === document.body) { $('devices').innerHTML = devHtml; $('devices')._h = devHtml; }
   document.querySelectorAll('select[data-dev]').forEach(function(sel){ var d = S.devices.find(function(x){ return x.id === sel.dataset.dev; }); sel.value = d.channel || ''; });
   var lg = $('log'), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 5;
   lg.textContent = S.log.join('\n'); if (atBottom) lg.scrollTop = lg.scrollHeight;
@@ -934,7 +1113,7 @@ function renderRemote() {
 }
 async function remoteConnect() {
   $('rm_msg').textContent = 'Connecting…';
-  var j = await api('/api/remote/connect', {url: $('rm_url').value, key: $('rm_key').value, email: $('rm_email').value, password: $('rm_pw').value});
+  var j = await api('/api/remote/connect', {url: $('rm_url').value, key: $('rm_key').value, email: $('rm_email').value, password: $('rm_pw').value, remember: $('rm_remember').checked});
   $('rm_msg').textContent = j.ok ? 'Connected' : ''; $('rm_pw').value = '';
 }
 async function savePage() { await api('/api/remote/page', {page: $('rm_page').value}); lastRemoteKey = ''; }
