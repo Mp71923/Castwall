@@ -134,7 +134,7 @@
 <div id="toast"></div>
 
 <script>
-var CFG = {}, SESSION = null, D = null, UPDATED = 0, HUBS = [], CUR = store('cw_hub'), pending = {}, editingRule = null, editingCh = null, ruleDays = [], plItems = [];
+var CFG = {}, SESSION = null, D = null, UPDATED = 0, HUBS = [], CUR = store('cw_hub'), LEGACY = false, pending = {}, editingRule = null, editingCh = null, ruleDays = [], plItems = [];
 var DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 var KIND = {chromecast:'Chromecast / Google TV', dlna:'DLNA TV', browser:'Web browser', player:'CastWall app on TV'};
 function $(id){ return document.getElementById(id); }
@@ -201,9 +201,15 @@ document.querySelectorAll('#nav button').forEach(function(b){
 
 // ---------- data from home
 async function load() {
-  if (document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.tagName === 'SELECT')) return;
+  var busy = document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.tagName === 'SELECT');
   try {
-    var rows = await sb('GET', '/rest/v1/castwall_state?select=hub_id,data,updated_at');
+    var rows;
+    try { rows = await sb('GET', '/rest/v1/castwall_state?select=' + (LEGACY ? 'data,updated_at' : 'hub_id,data,updated_at')); }
+    catch (e) {
+      if (!LEGACY && /hub_id/.test(e.message)) { LEGACY = true; rows = await sb('GET', '/rest/v1/castwall_state?select=data,updated_at'); }
+      else throw e;
+    }
+    if (LEGACY) rows = (rows || []).map(function(r){ r.hub_id = 'home'; return r; });
     HUBS = (rows || []).filter(function(r){ return r.data; }).sort(function(a, b){ return (a.data.hub_name || a.hub_id).localeCompare(b.data.hub_name || b.hub_id); });
     var cur = HUBS.find(function(r){ return r.hub_id === CUR; });
     if (!cur && HUBS.length) {  // pick the place that checked in most recently
@@ -211,8 +217,15 @@ async function load() {
       CUR = cur.hub_id || 'home'; store('cw_hub', CUR);
     }
     if (cur) { D = cur.data; UPDATED = (D.pushed_at || 0) * 1000; }
-    renderPlaces(); render();
-  } catch (e) { if (e.message !== 'login') $('home').textContent = 'connection problem'; }
+    if (!busy) { renderPlaces(); render(); }
+  } catch (e) {
+    if (e.message !== 'login') {
+      $('home').textContent = 'connection problem';
+      var msg = e.message; try { var j = JSON.parse(msg); msg = j.message || j.msg || msg; } catch (x) {}
+      $('devices').innerHTML = '<div class="card"><div class="t">Can\'t load CastWall from Supabase</div><div class="s err">' + esc(String(msg).slice(0, 300)) + '</div>' +
+        '<div class="s">Check your internet connection. If this keeps happening, make sure the Supabase setup and update scripts have been run.</div></div>';
+    }
+  }
   checkPending();
 }
 function renderPlaces() {
@@ -220,7 +233,7 @@ function renderPlaces() {
   if (HUBS.length < 2) { sel.style.display = 'none'; return; }
   sel.style.display = '';
   sel.innerHTML = HUBS.map(function(r){
-    var on = Date.now() - (r.data.pushed_at || 0) * 1000 < 60000;
+    var on = Date.now() - (r.data.pushed_at || 0) * 1000 < 45000;
     return '<option value="' + esc(r.hub_id) + '">' + (on ? '● ' : '○ ') + esc(r.data.hub_name || r.data.hostname || r.hub_id) + '</option>';
   }).join('');
   sel.value = CUR;
@@ -231,11 +244,13 @@ function chName(id){ var c = (D.channels || []).find(function(x){ return x.id ==
 function devName(id){ var d = (D.devices || []).find(function(x){ return x.id === id; }); return d ? d.name : '(removed TV)'; }
 function render() {
   if (!D) { $('devices').innerHTML = '<div class="card hint">Waiting for CastWall at home to connect… Make sure it\'s running and connected in its Settings → Control from anywhere.</div>'; return; }
-  var fresh = Date.now() - UPDATED < 60000;
-  $('home').innerHTML = (fresh ? '<span class="ok">● home PC online</span>' : '<span class="err">● home PC offline</span>') + (HUBS.length < 2 ? '<br>' + esc(D.hub_name || D.hostname || '') : '');
+  var fresh = Date.now() - UPDATED < 45000;
+  $('home').innerHTML = (fresh ? '<span class="ok">● home PC online</span>' : '<span class="err">● home PC offline</span>') +
+    '<br>' + (HUBS.length < 2 ? esc(D.hub_name || D.hostname || '') + ' · ' : '') + 'checked ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
   var off = $('offline');
-  off.style.display = fresh ? 'none' : 'block';
-  off.textContent = (D.hub_name || 'The home PC') + ' last checked in ' + ago(UPDATED) + '. The PC may be off or asleep. Changes you make here will be applied when it\'s back on.';
+  off.style.display = (fresh && !LEGACY) ? 'none' : 'block';
+  off.textContent = LEGACY ? 'Supabase needs the CastWall update script (CastWall → Settings → Control from anywhere → Copy update script → run it in Supabase\'s SQL Editor). Until then, changes from here may not reach the home PC.' :
+    (D.hub_name || 'The home PC') + ' last checked in ' + ago(UPDATED) + '. The PC may be off or asleep. Changes you make here will be applied when it\'s back on.';
   var opts = '<option value="">— Off —</option>' + (D.channels || []).map(function(c){ return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join('');
   var devs = (D.devices || []).slice().sort(function(a,b){ return (b.online - a.online) || a.name.localeCompare(b.name); });
   $('devices').innerHTML = devs.length ? devs.map(function(d){
@@ -271,7 +286,7 @@ function render() {
 // ---------- sending changes home
 async function send(cmd, msg, key) {
   try {
-    var rows = await sb('POST', '/rest/v1/castwall_commands', {cmd: cmd, hub_id: CUR || 'home'}, 'return=representation');
+    var rows = await sb('POST', '/rest/v1/castwall_commands', LEGACY ? {cmd: cmd} : {cmd: cmd, hub_id: CUR || 'home'}, 'return=representation');
     pending[rows[0].id] = {msg: msg, key: key};
     if (key) pending[key] = rows[0].id;
     toast(msg + '…' + (Date.now() - UPDATED < 60000 ? '' : ' (will apply when the home PC is back on)'));
@@ -365,6 +380,7 @@ var timer = null;
 function start() {
   $('login').style.display = 'none'; $('app').style.display = '';
   load(); clearInterval(timer); timer = setInterval(load, 4000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); });  // check straight away when you come back to the page
 }
 if (SESSION && CFG.url && CFG.key) start(); else showLogin();
 </script>
