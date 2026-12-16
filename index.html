@@ -229,7 +229,7 @@
     </div>
 
     <h2 style="font-size:16px;margin-top:22px">Alerts on your phone</h2>
-    <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website.</p>
+    <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website. Each phone can choose which networks it hears about, and each network can also email its own people.</p>
     <div id="al_box"><p class="hint" id="al_status">Loading…</p></div>
 
     <h2 style="font-size:16px;margin-top:22px">Control panel password</h2>
@@ -394,7 +394,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function fmtSize(b){ return b > 1e9 ? (b/1e9).toFixed(1)+' GB' : b > 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.round(b/1e3)+' KB'; }
 function fmtDur(s){ s = Math.round(s); return s >= 3600 ? Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m' : Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
-var CW_REMOTE = true; var CW_PAGE = '2.9.3';  // true in the website copy (remote/index.html): everything goes through Supabase
+var CW_REMOTE = true; var CW_PAGE = '2.10';  // true in the website copy (remote/index.html): everything goes through Supabase
 async function api(url, body) {
   var j;
   if (CW_REMOTE) { j = await R.call('POST', url, body || {}); }
@@ -552,8 +552,12 @@ function renderAlerts() {
   h += '<div style="margin-top:12px">' + (j.subs.length ? j.subs.map(function(s){
     var me = MYSUB && MYSUB.slice(-24) === s.endpoint_tail;
     return '<div class="card"><span class="dot on"></span><div class="grow"><div class="t">' + esc(s.name) + (me ? '<span class="badge">this device</span>' : '') + '</div>' +
-      '<div class="s">Gets alerts · added ' + (s.added ? new Date(s.added * 1000).toLocaleDateString() : '') + '</div></div>' +
-      '<button class="danger" onclick="removeSub(\'' + esc(s.id) + '\')">Remove</button></div>';
+      '<div class="s">Gets alerts for ' + subNetsText(s) + ' · added ' + (s.added ? new Date(s.added * 1000).toLocaleDateString() : '') + '</div>' +
+      (j.nets.length > 1 ? '<div class="checks" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;max-height:none">' +
+        '<label><input type="checkbox" ' + (!s.nets ? 'checked' : '') + ' onchange="setSubNets(\'' + esc(s.id) + '\', this.checked ? null : [])"> All networks</label>' +
+        j.nets.map(function(n){ return '<label><input type="checkbox" data-sub="' + esc(s.id) + '" value="' + esc(n.id) + '" ' + (!s.nets || s.nets.indexOf(n.id) >= 0 ? 'checked' : '') + (!s.nets ? ' disabled' : '') +
+          ' onchange="subNetsChanged(\'' + esc(s.id) + '\')"> ' + esc(n.name) + '</label>'; }).join('') + '</div>' : '') +
+      '</div><button class="danger" onclick="removeSub(\'' + esc(s.id) + '\')">Remove</button></div>';
   }).join('') : '<p class="hint">No phone gets alerts yet.</p>') + '</div>';
   var p = j.prefs;
   h += '<div class="checks" style="margin-top:8px;display:grid;gap:9px;max-height:none;overflow:visible">' +
@@ -562,8 +566,67 @@ function renderAlerts() {
     alCb('pcs', 'A PC stops reporting (another connected PC tells you)') +
     '<label><input type="checkbox" id="al_daily" ' + (p.daily ? 'checked' : '') + ' onchange="savePrefs()"> Daily report at <input id="al_daily_time" type="time" value="' + esc(p.daily_time) + '" style="width:110px" onchange="savePrefs()"></label>' +
     alCb('weekly', 'Weekly report (Monday morning)') + '</div>';
+  h += emailHtml(j);
   b.innerHTML = h;
+  syncSmtpForm();
 }
+function netName(id) { var n = (AL.nets || []).filter(function(x){ return x.id === id; })[0]; return n ? n.name : 'a network'; }
+function subNetsText(s) {
+  if (!s.nets) return (AL.nets || []).length > 1 ? 'all networks' : 'this network';
+  if (!s.nets.length) return 'no networks';
+  return s.nets.map(netName).join(', ');
+}
+async function setSubNets(id, nets) { await api('/api/alerts/sub_nets', {id: id, nets: nets}); loadAlerts(); }
+function subNetsChanged(id) {
+  var nets = [].slice.call(document.querySelectorAll('input[data-sub="' + id + '"]')).filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
+  setSubNets(id, nets);
+}
+// ---------- email alerts
+function emailHtml(j) {
+  var e = j.email || {smtp: {}, to: {}}, sm = e.smtp || {}, set = !!(sm.host && sm.has_password);
+  var gmail = !sm.host || sm.host === 'smtp.gmail.com';
+  var h = '<h3 style="font-size:15px;margin:22px 0 4px">Email alerts</h3>' +
+    '<p class="hint" style="margin-top:0">Each network can email its alerts and reports to its own people. Emails are sent from one email account you set up here (a Gmail works well).</p>';
+  h += '<div class="note"><b>Sending account:</b> ' + (set ? '✓ ' + esc(sm.from || sm.user) + ' <button class="small" onclick="$(\'smtpform\').style.display=\'\'">Change</button>' : 'not set up yet') +
+    '<div id="smtpform" style="' + (set ? 'display:none;' : '') + 'margin-top:8px">' +
+    '<div class="row"><label>Provider</label><select id="sm_prov" onchange="syncSmtpForm()"><option value="gmail"' + (gmail ? ' selected' : '') + '>Gmail</option><option value="other"' + (gmail ? '' : ' selected') + '>Other (SMTP)</option></select></div>' +
+    '<div class="row"><label>Email address</label><input id="sm_user" type="email" value="' + esc(sm.user || '') + '" placeholder="yourname@gmail.com"></div>' +
+    '<div class="row"><label id="sm_pwl">App password</label><input id="sm_pw" type="password" placeholder="' + (sm.has_password ? '(saved - leave empty to keep)' : '16-letter app password') + '"></div>' +
+    '<div id="sm_other"><div class="row"><label>Server</label><input id="sm_host" value="' + esc(gmail ? '' : sm.host || '') + '" placeholder="smtp.example.com"></div>' +
+    '<div class="row"><label>Port</label><input id="sm_port" type="number" value="' + esc(String(gmail ? 465 : sm.port || 465)) + '"></div>' +
+    '<div class="row"><label>Security</label><select id="sm_sec"><option value="ssl">SSL (port 465)</option><option value="starttls"' + (sm.security === 'starttls' ? ' selected' : '') + '>STARTTLS (port 587)</option><option value="none"' + (sm.security === 'none' ? ' selected' : '') + '>None</option></select></div></div>' +
+    '<p class="hint" id="sm_gmailhint">Gmail needs an <b>App Password</b>, not your normal password: turn on 2-Step Verification in your Google Account, then search for <b>App passwords</b> there, make one called CastWall and paste the 16 letters here. School Google accounts often don\'t allow this, so use a personal Gmail.</p>' +
+    '<button class="primary" onclick="saveSmtp()">Save sending account</button></div></div>';
+  h += '<div style="margin-top:10px">' + (j.nets || []).map(function(n){
+    var to = (e.to || {})[n.id] || [];
+    return '<div class="card" style="flex-wrap:wrap"><div class="grow" style="min-width:180px"><div class="t">' + esc(n.name) + (n.id === j.my_net ? '<span class="badge">this PC\'s network</span>' : '') + '</div>' +
+      '<input data-net="' + esc(n.id) + '" style="width:100%;margin-top:6px" placeholder="who gets emails, e.g. me@gmail.com, teacher@school.edu.au" value="' + esc(to.join(', ')) + '"></div>' +
+      '<div style="display:flex;gap:6px"><button onclick="saveEmailTo()">Save</button><button onclick="testEmail(\'' + esc(n.id) + '\')"' + (to.length && set ? '' : ' disabled') + '>Test</button></div></div>';
+  }).join('') + '</div>';
+  return h;
+}
+function syncSmtpForm() {
+  if (!$('sm_prov')) return;
+  var g = $('sm_prov').value === 'gmail';
+  $('sm_other').style.display = g ? 'none' : '';
+  $('sm_gmailhint').style.display = g ? '' : 'none';
+  $('sm_pwl').textContent = g ? 'App password' : 'Password';
+}
+async function saveSmtp() {
+  var g = $('sm_prov').value === 'gmail', user = $('sm_user').value.trim();
+  var smtp = g ? {host: 'smtp.gmail.com', port: 465, security: 'ssl', user: user, from: user, password: $('sm_pw').value}
+               : {host: $('sm_host').value.trim(), port: +$('sm_port').value || 465, security: $('sm_sec').value, user: user, from: user, password: $('sm_pw').value};
+  if (!user || !smtp.host) { alert('Fill in the email address' + (g ? '' : ' and server')); return; }
+  var j = await api('/api/alerts/email', {smtp: smtp});
+  if (j.ok) loadAlerts();
+}
+async function saveEmailTo() {
+  var to = {};
+  document.querySelectorAll('input[data-net]').forEach(function(i){ to[i.dataset.net] = i.value; });
+  var j = await api('/api/alerts/email', {to: to});
+  if (j.ok) loadAlerts();
+}
+async function testEmail(net) { var j = await api('/api/alerts/email_test', {net: net}); if (j.ok) alert(j.message); }
 async function savePrefs() {
   var p = {after_min: +$('al_after_min').value || 3, daily_time: $('al_daily_time').value || '18:00'};
   ['displays', 'schedules', 'pcs', 'daily', 'weekly'].forEach(function(k){ p[k] = $('al_' + k).checked; });
