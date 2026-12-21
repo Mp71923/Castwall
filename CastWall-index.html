@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CastWall</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --panel2:#1d212a; --line:#2a2f3a; --text:#e8eaf0; --dim:#8a91a3; --accent:#4f8cff; --ok:#3ecf8e; --bad:#ff6b6b; --warn:#f5b041; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .meta { color:var(--dim); font-size:13px; }
+  header .sp { flex:1; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav button { background:none; border:none; border-bottom:2px solid transparent; border-radius:0; padding:8px 14px; color:var(--dim); font-weight:500; }
+  nav button.on { color:var(--text); border-bottom-color:var(--accent); }
+  main { padding:18px 20px; max-width:1100px; }
+  .tab { display:none; } .tab.on { display:block; }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .bar h2 { font-size:16px; margin:0; } .bar .sp { flex:1; }
+  .hint { color:var(--dim); font-size:12.5px; margin:4px 0 12px; }
+  button, select, input, textarea { font:inherit; color:var(--text); background:#222632; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  button { cursor:pointer; white-space:nowrap; } button:hover { border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger:hover { border-color:var(--bad); color:var(--bad); }
+  button.small { padding:3px 8px; font-size:12.5px; }
+  input[type=checkbox] { width:auto; accent-color:var(--accent); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 13px; margin-bottom:9px; display:flex; gap:11px; align-items:center; }
+  .card.off { opacity:.6; }
+  .card .grow { flex:1; min-width:0; }
+  .card .t { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .s { color:var(--dim); font-size:12.5px; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#555; flex:none; }
+  .dot.on { background:var(--ok); box-shadow:0 0 6px var(--ok); } .dot.err { background:var(--bad); } .dot.wait { background:var(--warn); }
+  .badge { font-size:11px; padding:1px 7px; border-radius:10px; background:#262b37; color:var(--dim); margin-left:6px; font-weight:500; white-space:nowrap; }
+  .badge.live { background:#3a2c12; color:var(--warn); } .badge.always { background:#123326; color:var(--ok); }
+  .err { color:var(--bad); } .ok { color:var(--ok); }
+  .empty { color:var(--dim); padding:18px 4px; }
+  .thumb { width:112px; height:63px; object-fit:cover; border-radius:6px; background:#000; flex:none; border:1px solid var(--line); cursor:zoom-in; }
+  @media (max-width:560px) { #devices .card { flex-wrap:wrap; } #devices .card .grow { min-width:150px; } #devices .card select { flex:1; } .thumb { width:88px; height:50px; } }
+  .thumb.empty { display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:11px; cursor:default; }
+  .bars { height:8px; border-radius:4px; background:#262b37; overflow:hidden; display:flex; margin-top:6px; }
+  .bars i { display:block; height:100%; } .bars i.ok { background:var(--ok); } .bars i.bad { background:var(--bad); }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-width:130px; }
+  .stat b { display:block; font-size:20px; } .stat span { color:var(--dim); font-size:12px; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ev { display:flex; gap:10px; padding:7px 2px; border-bottom:1px solid var(--line); font-size:13px; }
+  .ev .w { color:var(--dim); white-space:nowrap; min-width:92px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px; }
+  #log { font:12px ui-monospace,Consolas,monospace; color:var(--dim); white-space:pre-wrap; max-height:220px; overflow:auto; margin:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; width:min(580px,94vw); padding:18px; max-height:92vh; }
+  dialog { z-index:100; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h3 { margin:0 0 14px; font-size:16px; }
+  .row { display:grid; grid-template-columns:130px 1fr; gap:8px 10px; align-items:center; margin-bottom:9px; }
+  .row > label:first-child { color:var(--dim); }
+  .row input:not([type=checkbox]), .row select { width:100%; }
+  .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
+  .actions .left { margin-right:auto; }
+  .days { display:flex; gap:4px; flex-wrap:wrap; }
+  .days button { padding:5px 9px; } .days button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .checks { display:flex; flex-direction:column; gap:6px; max-height:180px; overflow:auto; }
+  .checks label { display:flex; gap:8px; align-items:center; color:var(--text); }
+  .plist { border:1px solid var(--line); border-radius:8px; margin-bottom:8px; }
+  .plist .it { display:flex; gap:8px; align-items:center; padding:6px 8px; border-bottom:1px solid var(--line); }
+  .plist .it:last-child { border-bottom:0; }
+  .plist .it .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .plist input[type=number] { width:70px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:22px; text-align:center; color:var(--dim); margin-bottom:14px; }
+  .drop.over { border-color:var(--accent); color:var(--text); }
+  .prog { height:4px; background:#262b37; border-radius:2px; overflow:hidden; margin-top:5px; } .prog > div { height:100%; background:var(--accent); }
+  #login { position:fixed; inset:0; background:var(--bg); display:none; align-items:center; justify-content:center; z-index:10; }
+  #login .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:26px; width:min(360px,92vw); }
+  #login input { width:100%; margin:10px 0; }
+  .note { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px 12px; color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .note b { color:var(--text); }
+  #hubbanner { display:none; border-radius:10px; padding:12px 14px; margin-bottom:14px; border:1px solid var(--line); background:var(--panel2); }
+  #hubbanner.warn { border-color:#7a5a1a; background:#2a2112; } #hubbanner.bad { border-color:#7a2a2a; background:#2a1515; }
+  #hubbanner .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  code { background:#222632; padding:1px 6px; border-radius:4px; }
+  @media (max-width:640px) { .row { grid-template-columns:1fr; } .card { flex-wrap:wrap; } main { padding:14px; } }
+</style>
+</head>
+<body>
+<div id="login"><div class="box">
+  <h2 style="margin:0 0 6px;font-size:18px">CastWall</h2>
+  <div id="loginmsg" class="hint">Enter the control panel password.</div>
+  <div id="rl_cfg" style="display:none"><input id="rl_url" placeholder="Supabase Project URL (https://xxxx.supabase.co)"><input id="rl_key" placeholder="Supabase publishable / anon key"></div>
+  <input id="rl_email" type="email" placeholder="Email" autocomplete="username" style="display:none">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+  <div id="loginerr" class="err" style="min-height:18px"></div>
+  <button class="primary" style="width:100%" onclick="login()">Continue</button>
+  <button id="loginappbtn" style="width:100%;margin-top:8px;display:none" onclick="installPhoneApp()">📱 Install CastWall app</button>
+  <p id="rl_change" class="hint" style="display:none;margin-top:12px"><a href="#" style="color:var(--dim)" onclick="R.showCfg();return false">Change Supabase project</a></p>
+</div></div>
+
+<header>
+  <h1>CastWall</h1>
+  <span class="meta" id="hubinfo"></span>
+  <select id="pcpick" style="display:none;max-width:52vw" onchange="R.pick(this.value)"></select>
+  <span class="sp"></span>
+  <span class="meta" id="clock"></span>
+  <button class="small primary" id="appbtn" onclick="installPhoneApp()" style="display:none">📱 Install app</button>
+  <button class="small" id="logoutbtn" onclick="logout()" style="display:none">Log out</button>
+</header>
+<nav id="nav">
+  <button data-tab="displays" class="on">Displays</button>
+  <button data-tab="channels">Channels</button>
+  <button data-tab="schedules">Schedules</button>
+  <button data-tab="media">Media</button>
+  <button data-tab="reports">Reports</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<div id="thumbbig" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:60;align-items:center;justify-content:center;flex-direction:column;gap:10px"><img style="max-width:94vw;max-height:80vh;border-radius:8px"><span style="color:#ccc"></span></div>
+<main>
+  <div id="rmbanner" style="display:none;border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid #7a5a1a;background:#2a2112"></div>
+  <div id="hubbanner"></div>
+  <!-- DISPLAYS -->
+  <section class="tab on" id="tab-displays">
+    <div class="bar"><h2>Displays</h2><span class="sp"></span>
+      <button onclick="api('/api/resume')" title="Send every TV its last channel again">Resume all</button>
+      <button class="danger" onclick="if(confirm('Stop every TV?'))api('/api/stopall')">Stop all</button>
+      <button onclick="openInstall()">📲 Install TV app</button>
+      <button class="primary" id="scanbtn" onclick="api('/api/scan')">Scan for TVs</button></div>
+    <div id="devices"></div>
+    <details style="margin:6px 0 16px"><summary style="cursor:pointer;color:var(--dim)">TV not listed?</summary>
+      <p class="hint">Check the TV is on and on the same Wi‑Fi. Any screen with a web browser can join by opening <code class="baseurl"></code>.
+      For a DLNA TV you can paste its description address:</p>
+      <div style="display:flex;gap:8px;max-width:560px"><input id="manualurl" style="flex:1" placeholder="http://TV-IP:port/description.xml"><button onclick="addManual()">Add</button></div>
+      <p class="hint" style="margin-top:14px">Google TV, Android TV or Fire TV? Use <b>📲 Install TV app</b> at the top to put the CastWall Player app on it.</p>
+    </details>
+    <h2 style="font-size:15px">Activity</h2>
+    <pre id="log"></pre>
+  </section>
+
+  <!-- CHANNELS -->
+  <section class="tab" id="tab-channels">
+    <div class="bar"><h2>Channels</h2><span class="sp"></span><button class="primary" onclick="editChannel()">+ New channel</button></div>
+    <p class="hint"><span class="badge always">keeps playing</span> works with your PC off, as long as CastWall runs on an always-on device. &nbsp;<span class="badge live">live</span> captures the screen of the computer CastWall runs on, so that computer must stay on.</p>
+    <div id="channels" class="grid2"></div>
+  </section>
+
+  <!-- SCHEDULES -->
+  <section class="tab" id="tab-schedules">
+    <div class="bar"><h2>Schedules</h2><span class="sp"></span><button class="primary" onclick="editRule()">+ New schedule</button></div>
+    <p class="hint">Each schedule shows a channel on chosen TVs at set times. If two overlap, the one that started most recently wins, so a 12–1 "lunch menu" beats an all-day schedule. Changing a TV by hand overrides it until the next start or end time.</p>
+    <div id="rules"></div>
+  </section>
+
+  <!-- MEDIA -->
+  <section class="tab" id="tab-media">
+    <div class="bar"><h2>Media</h2><span class="sp"></span><button class="primary" onclick="$('fileinput').click()">Upload</button></div>
+    <input type="file" id="fileinput" multiple accept="video/*,image/*" style="display:none" onchange="uploadFiles(this.files);this.value=''">
+    <div class="drop" id="drop">Drop videos and pictures here. They're stored by CastWall, so they keep playing when your PC is off.</div>
+    <div id="uploads"></div>
+    <div id="medialist"></div>
+  </section>
+
+  <!-- REPORTS -->
+  <section class="tab" id="tab-reports">
+    <div class="bar"><h2>Reports</h2><span class="sp"></span>
+      <span class="seg" id="rp_seg"><button data-r="today" class="on">Today</button> <button data-r="yesterday">Yesterday</button> <button data-r="7">7 days</button> <button data-r="30">30 days</button></span></div>
+    <p class="hint">How long each display was showing its channel, and how long it had problems (switched off, lost Wi‑Fi, app closed) while it should have been showing something. Times when a display was meant to be off don't count.</p>
+    <div class="stats" id="rp_stats"></div>
+    <div id="rp_displays"></div>
+    <h2 style="font-size:15px;margin-top:18px">What happened</h2>
+    <div id="rp_events"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="tab" id="tab-settings">
+    <h2 style="font-size:16px">Where CastWall is running</h2>
+    <div class="note" id="hubnote"></div>
+    <div class="card" id="startupcard" style="display:none"><div class="grow"><div class="t">Start CastWall when this computer starts</div>
+      <div class="s">Runs quietly in the background after Windows signs in. Turn on "automatic sign-in" too if this PC should also recover from power cuts.</div></div>
+      <input type="checkbox" id="startup" onchange="api('/api/startup',{on:this.checked})" style="transform:scale(1.4)"></div>
+    <h2 style="font-size:16px;margin-top:22px">This home PC</h2>
+    <div class="row"><label>Name</label><div style="display:flex;gap:6px"><input id="hub_name" placeholder="this computer's name"><button onclick="saveHubName()">Save</button></div></div>
+    <p class="hint" id="hub_rolehint"></p>
+    <h2 style="font-size:16px;margin-top:22px">TV app (keeps playing with CastWall off)</h2>
+    <p class="hint">For Google TV / Android TV (most Kogan and Philips smart TVs). On the TV, install <b>Downloader</b> from the Play Store, open it and enter:<br>
+      <code class="appurl"></code><br>Install CastWall Player when asked, then open it. It finds CastWall by itself and appears on the Displays tab, where you pick its channel and schedules. It copies everything onto the TV, so it keeps playing and follows its schedules with this device switched off. Live screen channels still need CastWall on.</p>
+    <h2 style="font-size:16px;margin-top:22px">Control from anywhere</h2>
+    <p class="hint">Change channels, schedules and TV power from any phone or computer, on any network. It works through your own free Supabase project, and nothing on your home network is opened to the internet. Uploading new videos still happens here at home.</p>
+    <div id="rm_off">
+      <details class="note" style="margin-bottom:10px"><summary style="cursor:pointer;color:var(--text)"><b>First time? Set up Supabase (about 10 minutes)</b></summary>
+        <ol style="padding-left:18px;margin:8px 0;line-height:1.7">
+          <li>Go to <b>supabase.com</b>, sign up and click <b>New project</b>. Any name, any password, region <b>Sydney</b>.</li>
+          <li>Open <b>SQL Editor</b> → <b>New query</b>, paste the setup script (<button class="small" onclick="copySql('setup.sql')">Copy setup script</button>) and click <b>Run</b>.</li>
+          <li>Open <b>Authentication</b> → <b>Users</b> → <b>Add user</b> → <b>Create new user</b>. Enter your email and a password and tick <b>Auto Confirm User</b>. This is the login for the away-from-home page.</li>
+          <li>Open <b>Authentication</b> → <b>Sign In / Providers</b> and switch off <b>Allow new users to sign up</b>, so nobody else can make an account.</li>
+          <li>Open <b>Project Settings</b> → <b>API</b> (or <b>Data API</b> / <b>API Keys</b>). Copy the <b>Project URL</b> and the <b>anon / publishable</b> key into the boxes below. Never use the <i>service_role</i> or <i>secret</i> key.</li>
+        </ol>
+      </details>
+      <div class="row"><label>Project URL</label><input id="rm_url" placeholder="https://xxxx.supabase.co"></div>
+      <div class="row"><label>anon / publishable key</label><input id="rm_key" placeholder="eyJ… or sb_publishable_…"></div>
+      <div class="row"><label>Email</label><input id="rm_email" type="email"></div>
+      <div class="row"><label>Password</label><input id="rm_pw" type="password"></div>
+      <div class="row"><label></label><label style="font-weight:normal"><input id="rm_remember" type="checkbox" checked> Stay connected: if Supabase ever signs this PC out, sign back in by itself (password kept on this PC only, encrypted by Windows)</label></div>
+      <button class="primary" onclick="remoteConnect()">Connect</button> <span id="rm_msg" class="hint"></span>
+      <p class="hint">Set it up before this version? Run the <button class="small" onclick="copySql('update.sql')">Copy update script</button> in Supabase's SQL Editor once.</p>
+    </div>
+    <div id="rm_on" style="display:none">
+      <div class="card"><span class="dot" id="rm_dot"></span><div class="grow"><div class="t" id="rm_title">Connected</div><div class="s" id="rm_status"></div></div>
+        <button class="danger" onclick="if(confirm('Switch off control from anywhere?'))api('/api/remote/disconnect')">Switch off</button></div>
+      <div class="row"><label>Your page address</label><div style="display:flex;gap:6px"><input id="rm_page" placeholder="https://yourname.github.io/CastWall/"><button onclick="savePage()">Save</button></div></div>
+      <p class="hint">Upload <code>remote/index.html</code> from the CastWall folder to a GitHub repository with Pages switched on (see the README), and put its address above. Then open the link below on your phone once: it remembers your Supabase details, so afterwards you just log in.</p>
+      <div id="rm_linkbox" style="display:none;align-items:center;gap:16px;flex-wrap:wrap">
+        <div id="rm_qr" style="background:#fff;padding:8px;border-radius:8px;line-height:0"></div>
+        <div style="flex:1;min-width:240px"><a id="rm_link" target="_blank" style="color:var(--accent);word-break:break-all"></a><br>
+          <button class="small" style="margin-top:6px" onclick="navigator.clipboard.writeText($('rm_link').href);this.textContent='Copied'">Copy link</button>
+          <p class="hint">Scan the code with your phone's camera, then add the page to your home screen.</p></div>
+      </div>
+    </div>
+    <div id="appsec" style="display:none">
+      <h2 style="font-size:16px;margin-top:22px">CastWall app on your phone</h2>
+      <p class="hint">Install this website as an app: it gets its own CastWall icon, opens full screen and stays logged in. Works on Android, iPhone, iPad and computers (Chrome / Edge).</p>
+      <div id="appsecbody"></div>
+    </div>
+
+    <h2 style="font-size:16px;margin-top:22px">Alerts on your phone</h2>
+    <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website. Each phone can choose which networks it hears about, and each network can also email its own people.</p>
+    <div id="al_box"><p class="hint" id="al_status">Loading…</p></div>
+
+    <h2 style="font-size:16px;margin-top:22px">Control panel password</h2>
+    <div class="row"><label>Current password</label><input id="pw_old" type="password"></div>
+    <div class="row"><label>New password</label><input id="pw_new" type="password"></div>
+    <button onclick="changePw()">Change password</button>
+    <h2 style="font-size:16px;margin-top:22px">Open from other devices</h2>
+    <p class="hint">Control panel from a phone or another PC on the same Wi‑Fi: <code id="adminurl"></code><br>
+      For a screen without casting, open this in its web browser: <code class="baseurl"></code></p>
+  </section>
+</main>
+
+<!-- CHANNEL DIALOG -->
+<dialog id="dlgch">
+  <h3 id="chtitle">Channel</h3>
+  <div class="row"><label>Name</label><input id="c_name" placeholder="e.g. Shop window promo"></div>
+  <div class="row"><label>Show</label>
+    <select id="c_source" onchange="syncCh()">
+      <optgroup label="Keeps playing when your PC is off">
+        <option value="media">Videos &amp; pictures (playlist)</option>
+        <option value="web">Website / online dashboard</option>
+        <option value="test">Test pattern</option>
+      </optgroup>
+      <optgroup label="Live from this computer (must stay on)">
+        <option value="monitor">One monitor</option>
+        <option value="window">One app window</option>
+        <option value="region">Part of the screen</option>
+        <option value="screen">Whole desktop</option>
+      </optgroup>
+    </select></div>
+  <!-- playlist -->
+  <div data-for="media">
+    <div class="plist" id="plist"></div>
+    <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+      <select id="c_addfile" style="flex:1;min-width:160px"></select><button onclick="addItem()">Add</button>
+      <button onclick="$('chupload').click()">Upload new…</button>
+      <input type="file" id="chupload" multiple accept="video/*,image/*" style="display:none" onchange="uploadFiles(this.files,true);this.value=''">
+    </div>
+    <div id="chuploads"></div>
+    <p class="hint">Videos play in full; pictures show for the seconds you set. The playlist loops forever. CastWall prepares it once when you save, which takes a moment for long videos.</p>
+  </div>
+  <!-- website -->
+  <div data-for="web">
+    <div class="row"><label>Website address</label><input id="c_url" placeholder="https://…"></div>
+    <div class="row"><label>Zoom</label><select id="c_zoom"><option value="75">75%</option><option value="100" selected>100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option></select></div>
+    <div class="row"><label>Reload page every</label><select id="c_reload"><option value="0">Never</option><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option></select></div>
+    <div class="row"><label>Updates / second</label><select id="c_webfps"><option value="1">1 (lightest)</option><option value="2" selected>2</option><option value="5">5</option><option value="10">10 (smoothest)</option></select></div>
+    <p class="hint" id="webwarn">CastWall opens the page in its own hidden browser and sends a picture of it. It suits dashboards, menus and news pages; for video sites, use a playlist instead. Pages that need a login: sign in isn't supported yet.</p>
+  </div>
+  <!-- live -->
+  <div class="row" data-for="monitor"><label>Monitor</label><select id="c_monitor"></select></div>
+  <div class="row" data-for="window"><label>Window</label><select id="c_window"></select></div>
+  <p class="hint" data-for="window">Keep the window open (not minimised).</p>
+  <div class="row" data-for="region"><label>Left, top</label><div style="display:flex;gap:6px"><input id="c_x" type="number" value="0"><input id="c_y" type="number" value="0"></div></div>
+  <div class="row" data-for="region"><label>Width, height</label><div style="display:flex;gap:6px"><input id="c_w" type="number" value="1280"><input id="c_h" type="number" value="720"></div></div>
+  <div class="row" data-for="audio"><label>Sound</label><select id="c_audio"></select></div>
+  <details><summary style="cursor:pointer;color:var(--dim);margin:6px 0 8px">Quality</summary>
+    <div class="row"><label>Size</label><select id="c_width"><option value="854">480p (lightest)</option><option value="1280" selected>720p</option><option value="1920">1080p</option></select></div>
+    <div class="row" data-for="fps"><label>Frames / sec</label><select id="c_fps"><option>10</option><option>15</option><option selected>25</option><option>30</option></select></div>
+    <div class="row"><label>Bitrate (kbps)</label><input id="c_bitrate" type="number" value="4000"></div>
+  </details>
+  <div class="actions"><button class="danger left" id="chdel" onclick="delChannel()">Delete</button>
+    <button onclick="$('dlgch').close()">Cancel</button><button class="primary" onclick="saveChannel()">Save</button></div>
+</dialog>
+
+<!-- PREVIEW (website) -->
+<dialog id="dlgprev">
+  <h3 id="prevtitle">Preview</h3>
+  <div id="prevbody" class="hint" style="min-height:120px;display:flex;align-items:center;justify-content:center">Getting a picture from the PC…</div>
+  <div class="actions"><button onclick="previewCh(prevId)">Refresh</button><button class="primary" onclick="$('dlgprev').close()">Close</button></div>
+</dialog>
+
+<!-- INSTALL PHONE APP (iPhone has no install button, so show the steps) -->
+<dialog id="dlgapp">
+  <h3>Install CastWall on this <span id="app_dev">phone</span></h3>
+  <div id="app_steps"></div>
+  <div class="actions"><button class="primary" onclick="$('dlgapp').close()">OK</button></div>
+</dialog>
+
+<!-- INSTALL TV APP -->
+<dialog id="dlginst">
+  <h3>Install the CastWall Player app on a TV</h3>
+  <p class="hint" style="margin-top:0">For Google TV, Android TV and Fire TV (like the Kogan or a Fire TV Stick). The home PC installs it over Wi‑Fi, so this works from anywhere, but the TV must be on the same network as the home PC. No Downloader or USB stick needed. With the app, the TV keeps playing when the PC is off.</p>
+  <div class="seg" id="in_seg" style="margin-bottom:8px"><button data-k="g" class="on">Google TV / Android TV</button> <button data-k="f">Fire TV</button></div>
+  <div class="note" id="in_steps_g">
+    <b>1. Turn on debugging (once per TV)</b><br>
+    Settings → System → About → select <b>Android TV OS build</b> 7 times, until it says you're a developer.<br>
+    Then Settings → System → <b>Developer options</b> → turn on <b>USB debugging</b> (and <b>Network debugging</b> if it's there).<br>
+    <b>2. Find the TV's IP address</b><br>Settings → Network &amp; Internet → your Wi‑Fi network → <b>IP address</b>.
+  </div>
+  <div class="note" id="in_steps_f" style="display:none">
+    <b>1. Turn on debugging (once per TV)</b><br>
+    Settings → <b>My Fire TV</b> → About → select the device name (e.g. "Fire TV Stick") 7 times, until it says you're a developer.<br>
+    Then Settings → My Fire TV → <b>Developer options</b> → turn on <b>ADB debugging</b>.<br>
+    <b>2. Find the TV's IP address</b><br>Settings → My Fire TV → About → <b>Network</b>.
+  </div>
+  <p style="margin:12px 0 6px"><b>3. Type the IP address and press Install</b></p>
+  <div style="display:flex;gap:8px"><input id="installip" style="flex:1" inputmode="decimal" placeholder="e.g. 192.168.1.45"><button class="primary" onclick="installAt()">Install</button></div>
+  <p class="hint">The first time, someone at the TV must press <b>Allow</b> (tick "Always allow") when it asks about debugging. The app then opens by itself.</p>
+  <div id="in_status" class="hint" style="display:none;white-space:pre-wrap;background:#0b0d12;border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:12px"></div>
+  <div id="in_players"></div>
+  <div class="actions"><button onclick="$('dlginst').close()">Close</button></div>
+</dialog>
+
+<!-- DISPLAY DIALOG -->
+<dialog id="dlgdev">
+  <h3 id="devtitle">Display</h3>
+  <div class="row"><label>Name</label><input id="d_name"></div>
+  <div class="row"><label>Keep showing</label><label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="d_keep"> Start the channel again if the TV drops it, or after it's been off</label></div>
+  <div id="d_installbox" class="note" style="margin-top:12px">
+    <b>Install the CastWall Player app on this TV</b> (Google TV / Android TV), with no Downloader or USB stick needed.<br>
+    1. On the TV: Settings → System → About → press OK on <b>Android TV OS build</b> 7 times.<br>
+    2. Settings → System → <b>Developer options</b> → turn on <b>USB debugging</b> (and <b>Network debugging</b> if listed).<br>
+    3. Click the button, then press <b>Allow</b> on the TV (tick "Always allow").<br>
+    <button style="margin-top:8px" onclick="installApp()">Install app on this TV</button> <span id="d_installmsg"></span>
+  </div>
+  <h3 style="margin-top:16px;font-size:14px">Turning this TV on and off</h3>
+  <div class="checks" style="max-height:none;margin-bottom:10px">
+    <label><input type="checkbox" id="d_adb"> Android TV / Google TV over Wi‑Fi (most Kogan &amp; Philips smart TVs)</label>
+    <label><input type="checkbox" id="d_wol"> Wake-on-LAN (turn on only)</label>
+    <label><input type="checkbox" id="d_cec"> HDMI cable from a Raspberry Pi (HDMI-CEC)</label>
+  </div>
+  <div class="row"><label>TV address</label><input id="d_host" placeholder="leave blank to use the address found"></div>
+  <div class="row"><label>MAC address</label><input id="d_mac" placeholder="learned automatically by Test"></div>
+  <details class="hint"><summary style="cursor:pointer">How to set up Android TV control</summary>
+    <ol style="padding-left:18px;margin:6px 0">
+      <li>On the TV: Settings → System (or Device Preferences) → About → press OK on <b>Build</b> 7 times to unlock Developer options.</li>
+      <li>Settings → System → Developer options → turn on <b>USB debugging</b> (and <b>Network debugging</b> if listed).</li>
+      <li>Also turn on any <b>Wake on LAN / Wi‑Fi</b>, <b>Network standby</b> or <b>Quick start</b> option, so the TV can be woken from standby.</li>
+      <li>Tick the box above, Save, then press <b>Test</b>. A prompt appears on the TV: tick "Always allow" and press <b>Allow</b>.</li>
+    </ol></details>
+  <div id="d_testmsg" class="hint"></div>
+  <div class="actions"><button class="danger left" onclick="forgetDev()">Forget</button>
+    <button onclick="testPower()">Test</button><button onclick="powerDev(true)">Turn on</button><button onclick="powerDev(false)">Turn off</button>
+    <button onclick="$('dlgdev').close()">Cancel</button><button class="primary" onclick="saveDev()">Save</button></div>
+</dialog>
+
+<!-- SCHEDULE DIALOG -->
+<dialog id="dlgrule">
+  <h3 id="ruletitle">Schedule</h3>
+  <div class="row"><label>Name</label><input id="r_name" placeholder="e.g. Opening hours"></div>
+  <select id="r_channel" style="display:none"></select>
+  <div class="row" style="align-items:start"><label>On</label><div class="checks" id="r_displays"></div></div>
+  <div class="row" style="align-items:start"><label>Each TV</label><div><div class="checks" id="r_perdisp" style="max-height:none"></div>
+    <p class="hint" style="margin:6px 0 0">Pick what each TV shows. Start and end times are the same for all of them.</p></div></div>
+  <div class="row"><label>Days</label><div><div class="days" id="r_days"></div>
+    <div style="margin-top:6px;display:flex;gap:6px"><button class="small" onclick="setDays([0,1,2,3,4])">Weekdays</button><button class="small" onclick="setDays([5,6])">Weekends</button><button class="small" onclick="setDays([0,1,2,3,4,5,6])">Every day</button></div></div></div>
+  <div class="row"><label>From</label><div style="display:flex;gap:8px;align-items:center"><input id="r_start" type="time" value="08:00"> to <input id="r_end" type="time" value="18:00"></div></div>
+  <div class="row"><label>TV power</label><div class="checks" style="max-height:none">
+    <label><input type="checkbox" id="r_on"> Turn the TV on at the start</label>
+    <label><input type="checkbox" id="r_off"> Turn the TV off at the end</label></div></div>
+  <p class="hint" id="r_powerhint"></p>
+  <div class="row"><label>Active</label><label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="r_enabled" checked> Schedule is switched on</label></div>
+  <div class="actions"><button class="danger left" id="ruledel" onclick="delRule()">Delete</button>
+    <button onclick="$('dlgrule').close()">Cancel</button><button class="primary" onclick="saveRule()">Save</button></div>
+</dialog>
+
+<script>
+var S = {channels:[], devices:[], schedules:[]}, SRC = null, MEDIA = [], editingCh = null, editingDev = null, editingRule = null, plItems = [], ruleDays = [];
+var DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var KIND = {chromecast:'Chromecast / Google TV', dlna:'DLNA TV', browser:'Web browser', player:'CastWall app on TV'};
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmtSize(b){ return b > 1e9 ? (b/1e9).toFixed(1)+' GB' : b > 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.round(b/1e3)+' KB'; }
+function fmtDur(s){ s = Math.round(s); return s >= 3600 ? Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m' : Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+var CW_REMOTE = true; var CW_PAGE = '2.10';  // true in the website copy (remote/index.html): everything goes through Supabase
+async function api(url, body) {
+  var j;
+  if (CW_REMOTE) { j = await R.call('POST', url, body || {}); }
+  else {
+    var r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-CastWall':'1'}, body: JSON.stringify(body||{})});
+    if (r.status === 401) { showLogin(); return {}; }
+    j = await r.json().catch(function(){ return {}; });
+  }
+  if (j && j.error) alert(j.error);
+  refresh(); return j || {};
+}
+async function getJSON(url) {
+  if (CW_REMOTE) return R.get(url);
+  var r = await fetch(url);
+  if (r.status === 401) { showLogin(); throw new Error('login'); }
+  return r.json();
+}
+// ---------- live thumbnails
+var THUMBS = {}, thumbBusy = false, lastThumb = 0;
+function thumbHtml(d) {
+  if (!d.channel) return '';
+  var t = THUMBS[d.id];
+  if (t && t.img && t.channel === d.channel) return '<img class="thumb" src="'+t.img+'" alt="" title="What it\'s showing (tap to enlarge)" onclick="bigThumb(\''+esc(d.id)+'\')">';
+  return '<div class="thumb empty">'+(t ? 'no picture' : '…')+'</div>';
+}
+function bigThumb(id) {
+  var t = THUMBS[id]; if (!t || !t.img) return;
+  var w = $('thumbbig'); w.querySelector('img').src = t.img;
+  w.querySelector('span').textContent = devName(id) + ' · ' + chName(t.channel) + ' · ' + new Date(t.at * 1000).toLocaleTimeString();
+  w.style.display = 'flex';
+}
+async function loadThumbs() {
+  if (thumbBusy || document.hidden || !S || !S.devices || !$('tab-displays').classList.contains('on')) return;
+  if (!S.devices.some(function(d){ return d.channel; })) return;
+  if (Date.now() - lastThumb < (CW_REMOTE ? 12000 : 5000)) return;
+  if (CW_REMOTE && !R.online(R.row() || {data: {}})) return;
+  thumbBusy = true; lastThumb = Date.now();
+  try { var j = await getJSON('/api/thumbs'); if (j && typeof j === 'object' && !j.error && j.ok !== false) { THUMBS = j; render(); } } catch (e) {}
+  thumbBusy = false;
+}
+setInterval(loadThumbs, 1000);
+
+// ---------- reports
+var RP_RANGE = 'today';
+document.querySelectorAll('#rp_seg button').forEach(function(b){ b.onclick = function(){
+  RP_RANGE = b.dataset.r; document.querySelectorAll('#rp_seg button').forEach(function(x){ x.classList.toggle('on', x === b); }); loadReport(); }; });
+function fmtMin(m) { m = Math.round(m || 0); if (m < 60) return m + ' min'; var h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); }
+function stat(v, l) { return '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>'; }
+var EV_ICON = {offline: '⚠️', back: '✅', schedule: '⏰', pc_down: '💻', pc_back: '💻'};
+async function loadReport() {
+  $('rp_displays').innerHTML = '<div class="empty">Loading…</div>';
+  var j; try { j = await getJSON('/api/report?range=' + RP_RANGE); } catch (e) { j = {error: e.message}; }
+  if (!j || j.error || !j.displays) { $('rp_displays').innerHTML = '<div class="empty">' + esc((j && j.error) || 'Couldn\'t load the report') + '</div>'; $('rp_stats').innerHTML = ''; $('rp_events').innerHTML = ''; return; }
+  var ok = 0, bad = 0; j.displays.forEach(function(r){ ok += r.ok; bad += r.bad; });
+  var up = ok + bad ? Math.round(1000 * ok / (ok + bad)) / 10 : null;
+  var nal = j.events.filter(function(e){ return e.kind === 'offline' || e.kind === 'schedule' || e.kind === 'pc_down'; }).length;
+  $('rp_stats').innerHTML = stat(fmtMin(ok), 'showing content') + stat(fmtMin(bad), 'with problems') + stat(up === null ? '–' : up + '%', 'working') + stat(nal, 'alerts');
+  $('rp_displays').innerHTML = j.displays.length ? j.displays.map(function(r){
+    var t = (r.ok + r.bad) || 1;
+    return '<div class="card"><span class="dot ' + (r.bad >= 1 ? 'err' : 'on') + '"></span><div class="grow"><div class="t">' + esc(r.name) + '</div>' +
+      '<div class="s">Showing ' + fmtMin(r.ok) + (r.bad >= 1 ? ' · <span class="err">problems ' + fmtMin(r.bad) + '</span>' : ' · no problems') + '</div>' +
+      '<div class="bars"><i class="ok" style="width:' + (100 * r.ok / t) + '%"></i><i class="bad" style="width:' + (100 * r.bad / t) + '%"></i></div></div>' +
+      '<b style="font-size:16px">' + (r.uptime === null ? '–' : r.uptime + '%') + '</b></div>';
+  }).join('') : '<div class="empty">Nothing recorded for this period yet. Displays are counted while they have a channel.</div>';
+  var oneDay = RP_RANGE === 'today' || RP_RANGE === 'yesterday';
+  $('rp_events').innerHTML = j.events.length ? j.events.map(function(e){
+    var d = new Date(e.t * 1000);
+    var w = oneDay ? d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    return '<div class="ev"><span class="w">' + w + '</span><span>' + (EV_ICON[e.kind] || '•') + '</span><span>' + esc(e.text) + '</span></div>';
+  }).join('') : '<div class="empty">Nothing went wrong. 🎉</div>';
+}
+
+// ---------- install the website as an app on the phone
+var APP_PROMPT = null;
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP_PROMPT = e; showAppBtn(); });
+window.addEventListener('appinstalled', function(){ APP_PROMPT = null; showAppBtn(); });
+function appInstalled() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function showAppBtn() {
+  if (!CW_REMOTE) return;
+  var can = !appInstalled() && (APP_PROMPT || isIOS() || /Android/.test(navigator.userAgent));
+  $('appbtn').style.display = can ? '' : 'none';
+  $('loginappbtn').style.display = can ? '' : 'none';
+  $('appsec').style.display = '';
+  $('appsecbody').innerHTML = appInstalled() ? '<p class="ok">✓ You\'re using the CastWall app.</p>'
+    : '<button class="primary" onclick="installPhoneApp()">📱 Install CastWall app</button>';
+}
+async function installPhoneApp() {
+  if (APP_PROMPT) {
+    APP_PROMPT.prompt();
+    try { await APP_PROMPT.userChoice; } catch (e) {}
+    APP_PROMPT = null; showAppBtn(); return;
+  }
+  var steps;
+  if (isIOS()) {
+    // the home-screen app starts with its own storage: give it the Supabase address so you only type email + password
+    if (R.url && R.key) { try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {} }
+    $('app_dev').textContent = /iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && !/iPhone/.test(navigator.userAgent) ? 'iPad' : 'iPhone';
+    steps = '<ol style="line-height:1.9;padding-left:20px">' +
+      '<li>Make sure this page is open in <b>Safari</b>.</li>' +
+      '<li>Tap the <b>Share</b> button <span style="font-size:18px">⬆︎</span> (bottom of the screen, or top-right on iPad).</li>' +
+      '<li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>' +
+      '<li>Open <b>CastWall</b> from your home screen and log in once.</li></ol>' +
+      '<p class="hint">To get alerts on an iPhone, turn them on from the home-screen app: Settings → Alerts on your phone.</p>';
+  } else if (/Android/.test(navigator.userAgent)) {
+    $('app_dev').textContent = 'phone';
+    steps = '<ol style="line-height:1.9;padding-left:20px">' +
+      '<li>Open this page in <b>Chrome</b>.</li>' +
+      '<li>Tap the <b>⋮</b> menu (top-right).</li>' +
+      '<li>Tap <b>Install app</b> (or <b>Add to Home screen</b> → <b>Install</b>).</li></ol>' +
+      '<p class="hint">If the menu only offers a shortcut, wait a few seconds on this page and try again.</p>';
+  } else {
+    $('app_dev').textContent = 'computer';
+    steps = '<p>In <b>Chrome</b> or <b>Edge</b>, click the install icon at the right end of the address bar, or open the browser menu and choose <b>Install CastWall</b> (Edge: Apps → Install this site as an app).</p>';
+  }
+  $('app_steps').innerHTML = steps;
+  $('dlgapp').showModal();
+}
+
+// ---------- alerts on your phone
+var AL = null, MYSUB = null;
+function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function pushOK() { return CW_REMOTE && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function b64uBytes(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function bytesB64u(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function guessDevice() {
+  var u = navigator.userAgent;
+  var dev = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || isIOS() ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'This device';
+  return dev;
+}
+async function loadAlerts() {
+  var j; try { j = await getJSON('/api/alerts'); } catch (e) { j = {error: e.message}; }
+  AL = j; MYSUB = null;
+  if (pushOK()) { try { var reg = await navigator.serviceWorker.getRegistration(); var sub = reg && await reg.pushManager.getSubscription(); MYSUB = sub ? sub.endpoint : null; } catch (e) {} }
+  renderAlerts();
+}
+function alCb(k, label) { return '<label><input type="checkbox" id="al_' + k + '" ' + (AL.prefs[k] ? 'checked' : '') + ' onchange="savePrefs()"> ' + label + '</label>'; }
+function renderAlerts() {
+  var b = $('al_box'), j = AL;
+  if (!j || j.error || !j.prefs) { b.innerHTML = '<p class="hint err">' + esc((j && j.error) || 'Couldn\'t load alert settings') + '</p>'; return; }
+  if (!j.connected) { b.innerHTML = '<p class="hint">Connect <b>Control from anywhere</b> first (above): alerts go through it.</p>'; return; }
+  var mine = MYSUB && j.subs.some(function(s){ return MYSUB.slice(-24) === s.endpoint_tail; });
+  var h = '';
+  if (pushOK() && !(isIOS() && !navigator.standalone)) {
+    h += mine ? '<p class="ok" style="margin:4px 0 8px">✓ This device gets alerts.</p><button onclick="alertsOff()">Turn off on this device</button> '
+              : '<button class="primary" onclick="alertsOn()">Turn on alerts on this device</button> ';
+  } else if (CW_REMOTE && isIOS()) {
+    h += '<div class="note" style="margin-bottom:8px"><b>On iPhone / iPad:</b> tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Open CastWall from your home screen, log in, and come back here to turn on alerts. (Apple only allows alerts for websites on the home screen.)</div>';
+    if (R.url && R.key) { try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(R.url) + '&k=' + encodeURIComponent(R.key) + location.hash); } catch (e) {} }
+  } else if (CW_REMOTE) {
+    h += '<p class="hint">This browser can\'t show alerts. Use Chrome on Android, Safari on iPhone (from the home screen), or Chrome / Edge on a computer.</p>';
+  } else {
+    h += '<p class="hint">Alerts are turned on from your phone: open your CastWall website on it (the link or QR code under <b>Control from anywhere</b>), go to <b>Settings → Alerts on your phone</b> and tap <b>Turn on alerts on this device</b>.</p>';
+  }
+  if (j.subs.length) h += '<button onclick="testAlert()">Send a test alert</button>';
+  h += '<div style="margin-top:12px">' + (j.subs.length ? j.subs.map(function(s){
+    var me = MYSUB && MYSUB.slice(-24) === s.endpoint_tail;
+    return '<div class="card"><span class="dot on"></span><div class="grow"><div class="t">' + esc(s.name) + (me ? '<span class="badge">this device</span>' : '') + '</div>' +
+      '<div class="s">Gets alerts for ' + subNetsText(s) + ' · added ' + (s.added ? new Date(s.added * 1000).toLocaleDateString() : '') + '</div>' +
+      (j.nets.length > 1 ? '<div class="checks" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;max-height:none">' +
+        '<label><input type="checkbox" ' + (!s.nets ? 'checked' : '') + ' onchange="setSubNets(\'' + esc(s.id) + '\', this.checked ? null : [])"> All networks</label>' +
+        j.nets.map(function(n){ return '<label><input type="checkbox" data-sub="' + esc(s.id) + '" value="' + esc(n.id) + '" ' + (!s.nets || s.nets.indexOf(n.id) >= 0 ? 'checked' : '') + (!s.nets ? ' disabled' : '') +
+          ' onchange="subNetsChanged(\'' + esc(s.id) + '\')"> ' + esc(n.name) + '</label>'; }).join('') + '</div>' : '') +
+      '</div><button class="danger" onclick="removeSub(\'' + esc(s.id) + '\')">Remove</button></div>';
+  }).join('') : '<p class="hint">No phone gets alerts yet.</p>') + '</div>';
+  var p = j.prefs;
+  h += '<div class="checks" style="margin-top:8px;display:grid;gap:9px;max-height:none;overflow:visible">' +
+    '<label><input type="checkbox" id="al_displays" ' + (p.displays ? 'checked' : '') + ' onchange="savePrefs()"> A display stops showing its channel for <input id="al_after_min" type="number" min="1" max="60" value="' + p.after_min + '" style="width:58px" onchange="savePrefs()"> minutes (and when it\'s back)</label>' +
+    alCb('schedules', 'A schedule can\'t run (channel deleted, TV won\'t turn on)') +
+    alCb('pcs', 'A PC stops reporting (another connected PC tells you)') +
+    '<label><input type="checkbox" id="al_daily" ' + (p.daily ? 'checked' : '') + ' onchange="savePrefs()"> Daily report at <input id="al_daily_time" type="time" value="' + esc(p.daily_time) + '" style="width:110px" onchange="savePrefs()"></label>' +
+    alCb('weekly', 'Weekly report (Monday morning)') + '</div>';
+  h += emailHtml(j);
+  b.innerHTML = h;
+  syncSmtpForm();
+}
+function netName(id) { var n = (AL.nets || []).filter(function(x){ return x.id === id; })[0]; return n ? n.name : 'a network'; }
+function subNetsText(s) {
+  if (!s.nets) return (AL.nets || []).length > 1 ? 'all networks' : 'this network';
+  if (!s.nets.length) return 'no networks';
+  return s.nets.map(netName).join(', ');
+}
+async function setSubNets(id, nets) { await api('/api/alerts/sub_nets', {id: id, nets: nets}); loadAlerts(); }
+function subNetsChanged(id) {
+  var nets = [].slice.call(document.querySelectorAll('input[data-sub="' + id + '"]')).filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
+  setSubNets(id, nets);
+}
+// ---------- email alerts
+function emailHtml(j) {
+  var e = j.email || {smtp: {}, to: {}}, sm = e.smtp || {}, set = !!(sm.host && sm.has_password);
+  var gmail = !sm.host || sm.host === 'smtp.gmail.com';
+  var h = '<h3 style="font-size:15px;margin:22px 0 4px">Email alerts</h3>' +
+    '<p class="hint" style="margin-top:0">Each network can email its alerts and reports to its own people. Emails are sent from one email account you set up here (a Gmail works well).</p>';
+  h += '<div class="note"><b>Sending account:</b> ' + (set ? '✓ ' + esc(sm.from || sm.user) + ' <button class="small" onclick="$(\'smtpform\').style.display=\'\'">Change</button>' : 'not set up yet') +
+    '<div id="smtpform" style="' + (set ? 'display:none;' : '') + 'margin-top:8px">' +
+    '<div class="row"><label>Provider</label><select id="sm_prov" onchange="syncSmtpForm()"><option value="gmail"' + (gmail ? ' selected' : '') + '>Gmail</option><option value="other"' + (gmail ? '' : ' selected') + '>Other (SMTP)</option></select></div>' +
+    '<div class="row"><label>Email address</label><input id="sm_user" type="email" value="' + esc(sm.user || '') + '" placeholder="yourname@gmail.com"></div>' +
+    '<div class="row"><label id="sm_pwl">App password</label><input id="sm_pw" type="password" placeholder="' + (sm.has_password ? '(saved - leave empty to keep)' : '16-letter app password') + '"></div>' +
+    '<div id="sm_other"><div class="row"><label>Server</label><input id="sm_host" value="' + esc(gmail ? '' : sm.host || '') + '" placeholder="smtp.example.com"></div>' +
+    '<div class="row"><label>Port</label><input id="sm_port" type="number" value="' + esc(String(gmail ? 465 : sm.port || 465)) + '"></div>' +
+    '<div class="row"><label>Security</label><select id="sm_sec"><option value="ssl">SSL (port 465)</option><option value="starttls"' + (sm.security === 'starttls' ? ' selected' : '') + '>STARTTLS (port 587)</option><option value="none"' + (sm.security === 'none' ? ' selected' : '') + '>None</option></select></div></div>' +
+    '<p class="hint" id="sm_gmailhint">Gmail needs an <b>App Password</b>, not your normal password: turn on 2-Step Verification in your Google Account, then search for <b>App passwords</b> there, make one called CastWall and paste the 16 letters here. School Google accounts often don\'t allow this, so use a personal Gmail.</p>' +
+    '<button class="primary" onclick="saveSmtp()">Save sending account</button></div></div>';
+  h += '<div style="margin-top:10px">' + (j.nets || []).map(function(n){
+    var to = (e.to || {})[n.id] || [];
+    return '<div class="card" style="flex-wrap:wrap"><div class="grow" style="min-width:180px"><div class="t">' + esc(n.name) + (n.id === j.my_net ? '<span class="badge">this PC\'s network</span>' : '') + '</div>' +
+      '<input data-net="' + esc(n.id) + '" style="width:100%;margin-top:6px" placeholder="who gets emails, e.g. me@gmail.com, teacher@school.edu.au" value="' + esc(to.join(', ')) + '"></div>' +
+      '<div style="display:flex;gap:6px"><button onclick="saveEmailTo()">Save</button><button onclick="testEmail(\'' + esc(n.id) + '\')"' + (to.length && set ? '' : ' disabled') + '>Test</button></div></div>';
+  }).join('') + '</div>';
+  return h;
+}
+function syncSmtpForm() {
+  if (!$('sm_prov')) return;
+  var g = $('sm_prov').value === 'gmail';
+  $('sm_other').style.display = g ? 'none' : '';
+  $('sm_gmailhint').style.display = g ? '' : 'none';
+  $('sm_pwl').textContent = g ? 'App password' : 'Password';
+}
+async function saveSmtp() {
+  var g = $('sm_prov').value === 'gmail', user = $('sm_user').value.trim();
+  var smtp = g ? {host: 'smtp.gmail.com', port: 465, security: 'ssl', user: user, from: user, password: $('sm_pw').value}
+               : {host: $('sm_host').value.trim(), port: +$('sm_port').value || 465, security: $('sm_sec').value, user: user, from: user, password: $('sm_pw').value};
+  if (!user || !smtp.host) { alert('Fill in the email address' + (g ? '' : ' and server')); return; }
+  var j = await api('/api/alerts/email', {smtp: smtp});
+  if (j.ok) loadAlerts();
+}
+async function saveEmailTo() {
+  var to = {};
+  document.querySelectorAll('input[data-net]').forEach(function(i){ to[i.dataset.net] = i.value; });
+  var j = await api('/api/alerts/email', {to: to});
+  if (j.ok) loadAlerts();
+}
+async function testEmail(net) { var j = await api('/api/alerts/email_test', {net: net}); if (j.ok) alert(j.message); }
+async function savePrefs() {
+  var p = {after_min: +$('al_after_min').value || 3, daily_time: $('al_daily_time').value || '18:00'};
+  ['displays', 'schedules', 'pcs', 'daily', 'weekly'].forEach(function(k){ p[k] = $('al_' + k).checked; });
+  await api('/api/alerts/prefs', {prefs: p});
+}
+async function alertsOn() {
+  try {
+    var perm = await Notification.requestPermission();
+    if (perm !== 'granted') { alert('Notifications are blocked for this site. Allow them in your browser\'s settings for this site, then try again.'); return; }
+    var reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    var k = await R.call('POST', '/api/alerts/keys', {});
+    if (!k || !k.ok) { alert((k && k.error) || 'Couldn\'t set up alerts'); return; }
+    var sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options && sub.options.applicationServerKey && bytesB64u(sub.options.applicationServerKey) !== k.public) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uBytes(k.public)});
+    var name = prompt('Name for this device in the list:', guessDevice());
+    var j = await api('/api/alerts/subscribe', {sub: sub.toJSON(), name: name || guessDevice()});
+    if (j.ok) alert(j.message + '. A confirmation alert should arrive in a moment.');
+  } catch (e) { alert('Couldn\'t turn on alerts: ' + e.message); }
+  loadAlerts();
+}
+async function alertsOff() {
+  try {
+    var reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await api('/api/alerts/unsubscribe', {endpoint: sub.endpoint}); await sub.unsubscribe(); }
+  } catch (e) { alert(e.message); }
+  loadAlerts();
+}
+async function removeSub(id) { if (!confirm('Stop alerts on this device?')) return; await api('/api/alerts/unsubscribe', {id: id}); loadAlerts(); }
+async function testAlert() { var j = await api('/api/alerts/test', {}); if (j.ok) alert(j.message); }
+
+var prevId = null;
+async function previewCh(id) {
+  if (!CW_REMOTE) { window.open('/tv/' + id); return; }
+  prevId = id;
+  var c = S.channels.find(function(x){ return x.id === id; }) || {};
+  $('prevtitle').textContent = 'Preview: ' + (c.name || '');
+  $('prevbody').textContent = 'Getting a picture from the PC…';
+  if (!$('dlgprev').open) $('dlgprev').showModal();
+  var j = await R.cmd({action: 'preview', channel: id}, 60000);
+  $('prevbody').innerHTML = j.jpeg ? '<img alt="" style="max-width:100%;border-radius:8px" src="data:image/jpeg;base64,' + j.jpeg + '">' : '<span class="err">' + esc(j.error || 'No picture') + '</span>';
+}
+function openPc(hubId, url) {
+  if (CW_REMOTE && R.rows.some(function(r){ return r.hub_id === hubId; })) { R.pick(hubId); return; }
+  window.open(url + '/admin');
+}
+
+// ---------- website: talk to CastWall through Supabase (same buttons, same screens)
+var R = {
+  url: '', key: '', sess: null, rows: [], cur: null, legacy: false, needUpdate: false, lastLoad: 0,
+  init: function() {
+    function st(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+    this.st = st;
+    var h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('u') && h.get('k')) { st('cw_url', h.get('u')); st('cw_key', h.get('k')); history.replaceState(null, '', location.pathname + location.search); }
+    var qs = new URLSearchParams(location.search);  // a home-screen app on iPhone starts from ?u=…&k=…
+    if (qs.get('u') && qs.get('k') && !st('cw_url')) { st('cw_url', qs.get('u')); st('cw_key', qs.get('k')); }
+    this.url = (st('cw_url') || '').replace(/\/+$/, ''); this.key = st('cw_key') || '';
+    try { this.sess = JSON.parse(st('cw_session') || 'null'); } catch (e) { this.sess = null; }
+    this.cur = st('cw_hub');
+  },
+  showCfg: function() { $('rl_cfg').style.display = ''; $('rl_url').value = this.url; $('rl_key').value = this.key; },
+  showLogin: function(msg) {
+    $('loginmsg').textContent = msg || 'Log in with the email and password you made in Supabase.';
+    $('rl_email').style.display = ''; $('rl_change').style.display = '';
+    if (!this.url || !this.key) this.showCfg();
+    $('login').style.display = 'flex';
+  },
+  auth: async function(grant, body) {
+    var r = await fetch(this.url + '/auth/v1/token?grant_type=' + grant, {method: 'POST', headers: {'apikey': this.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    var j = await r.json().catch(function(){ return {}; });
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || 'Login failed');
+    this.sess = {access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 60000, uid: (j.user || {}).id};
+    this.st('cw_session', JSON.stringify(this.sess));
+  },
+  login: async function() {
+    if ($('rl_cfg').style.display !== 'none') { this.url = $('rl_url').value.trim().replace(/\/+$/, ''); this.key = $('rl_key').value.trim(); this.st('cw_url', this.url); this.st('cw_key', this.key); }
+    if (!/^https?:\/\//.test(this.url) || !this.key) { this.showCfg(); $('loginerr').textContent = 'The first box needs your Supabase Project URL (https://….supabase.co) and the second its key.'; return; }
+    $('loginerr').textContent = '';
+    try { await this.auth('password', {email: $('rl_email').value.trim(), password: $('pw').value}); $('pw').value = ''; $('login').style.display = 'none'; refresh(); }
+    catch (e) { $('loginerr').textContent = e.message; }
+  },
+  logout: function() { this.sess = null; this.st('cw_session', null); location.reload(); },
+  token: async function() {
+    if (!this.sess) throw new Error('login');
+    if (Date.now() > this.sess.exp) {
+      try { var uid = this.sess.uid; await this.auth('refresh_token', {refresh_token: this.sess.refresh}); this.sess.uid = this.sess.uid || uid; this.st('cw_session', JSON.stringify(this.sess)); }
+      catch (e) { this.sess = null; this.st('cw_session', null); this.showLogin('Please log in again.'); throw new Error('login'); }
+    }
+    return this.sess.access;
+  },
+  sb: async function(method, path, body, prefer) {
+    var h = {'apikey': this.key, 'Authorization': 'Bearer ' + await this.token(), 'Content-Type': 'application/json'};
+    if (prefer) h['Prefer'] = prefer;
+    var r = await fetch(this.url + path, {method: method, headers: h, body: body ? JSON.stringify(body) : undefined});
+    if (r.status === 401) { this.sess = null; this.st('cw_session', null); this.showLogin('Please log in again.'); throw new Error('login'); }
+    var t = await r.text();
+    if (!r.ok) { var m = t; try { var j = JSON.parse(t); m = j.message || j.msg || t; } catch (e) {} throw new Error(m || ('error ' + r.status)); }
+    return t ? JSON.parse(t) : null;
+  },
+  row: function() { var c = this.cur; return this.rows.find(function(r){ return r.hub_id === c; }); },
+  seen: {},
+  online: function(r) {
+    if (!r || !r.data) return false;
+    var s = this.seen[r.hub_id];
+    if (s && s.at && Date.now() - s.at < 60000) return true;  // its report changed in the last minute (whatever the clocks say)
+    return Date.now() - (r.data.pushed_at || 0) * 1000 < 60000;
+  },
+  load: async function() {
+    var rows;
+    try { rows = await this.sb('GET', '/rest/v1/castwall_state?select=' + (this.legacy ? 'data,updated_at' : 'hub_id,data,updated_at')); }
+    catch (e) { if (!this.legacy && /hub_id/.test(e.message)) { this.legacy = true; this.needUpdate = true; return this.load(); } throw e; }
+    if (this.legacy) rows.forEach(function(r){ r.hub_id = 'home'; });
+    var weekAgo = Date.now() / 1000 - 7 * 86400;
+    this.rows = (rows || []).filter(function(r){ return r.data && (r.data.pushed_at || 0) > weekAgo; }).sort(function(a, b){
+      var ra = (a.data.role || 'home') === 'home' ? 0 : 1, rb = (b.data.role || 'home') === 'home' ? 0 : 1;
+      return ra - rb || (a.data.hub_name || a.hub_id).localeCompare(b.data.hub_name || b.hub_id);
+    });
+    if (!this.row() && this.rows.length) {
+      var homes = this.rows.filter(function(r){ return (r.data.role || 'home') === 'home'; });
+      var pick = (homes.length ? homes : this.rows).slice().sort(function(a, b){ return (b.data.pushed_at || 0) - (a.data.pushed_at || 0); })[0];
+      this.cur = pick.hub_id; this.st('cw_hub', this.cur);
+    }
+    var self = this;
+    this.rows.forEach(function(r){
+      var s = self.seen[r.hub_id], p = r.data.pushed_at;
+      if (!s) self.seen[r.hub_id] = {p: p, at: 0};
+      else if (s.p !== p) { s.p = p; s.at = Date.now(); }
+    });
+    this.lastLoad = Date.now();
+    this.renderPicker();
+  },
+  pick: function(id) { this.cur = id; this.st('cw_hub', id); SRC = null; refresh(); },
+  forget: async function(id) {
+    if (!confirm('Remove this PC from the list? If it connects again later, it reappears.')) return;
+    try { await this.sb('DELETE', '/rest/v1/castwall_state?hub_id=eq.' + encodeURIComponent(id)); } catch (e) { alert(e.message); }
+    if (this.cur === id) { this.cur = null; this.st('cw_hub', null); }
+    refresh();
+  },
+  renderPicker: function() {
+    var sel = $('pcpick'), self = this;
+    sel.style.display = this.rows.length ? '' : 'none';
+    sel.innerHTML = this.rows.map(function(r){
+      var d = r.data, role = (d.role || 'home') === 'home' ? 'home PC' : 'standby';
+      var ask = d.incoming ? ' · request waiting' : '';
+      return '<option value="' + esc(r.hub_id) + '">' + (self.online(r) ? '● ' : '○ ') + esc(d.hub_name || d.hostname || r.hub_id) + ' (' + role + ask + ')</option>';
+    }).join('');
+    if (document.activeElement !== sel) sel.value = this.cur;
+  },
+  get: async function(url) {
+    if (url.indexOf('/api/state') === 0) {
+      await this.load();
+      var r = this.row();
+      if (!r) return {channels: [], devices: [], schedules: [], log: [], base: '', hostname: '', platform: '', now: '', hub: {}, remote: {}, version: ''};
+      var d = Object.assign({channels: [], devices: [], schedules: [], log: []}, r.data);
+      var b = $('rmbanner'), on = this.online(r);
+      var msg = '';
+      if (!on) msg = '<b>' + esc(d.hub_name || 'This PC') + ' is offline</b> (last seen ' + new Date((d.pushed_at || 0) * 1000).toLocaleString() + '). It may be switched off or asleep. What you see is from then; changes can\'t be made until it\'s back.<br>If it is on, open CastWall on that PC (or its control panel from a phone on the same Wi-Fi) and check Settings → Control from anywhere. Once it has CastWall ' + CW_PAGE + ' and is connected with <i>Stay connected</i> ticked, it signs back in by itself.';
+      if (this.needUpdate) msg += (msg ? '<br><br>' : '') + '<b>Supabase needs the CastWall update script.</b> On the PC: Settings → Control from anywhere → Copy update script, then run it in Supabase\'s SQL Editor.';
+      if (d.version !== undefined && !d.platform) msg += (msg ? '<br><br>' : '') + 'This PC is running an older CastWall. Update it to see everything here.';
+      b.innerHTML = msg; b.style.display = msg ? 'block' : 'none';
+      return d;
+    }
+    return this.call('GET', url);
+  },
+  call: async function(method, path, body) {
+    var j = await this.cmd({action: 'api', method: method, path: path, body: body || null}, 60000);
+    if (method === 'GET' && !j.error && j.reply === undefined && j._noreply) return {error: 'Supabase needs the CastWall update script (see the message at the top).'};
+    return j;
+  },
+  fresh: async function() {
+    // the page stops refreshing while a window (e.g. the schedule editor) is open, so check again now
+    if (Date.now() - this.lastLoad > 5000) { try { await this.load(); } catch (e) {} }
+    return this.row();
+  },
+  cmd: async function(cmd, timeoutMs) {
+    var r = await this.fresh();
+    if (!r) return {ok: false, error: 'No CastWall PC is connected to this account yet.'};
+    if (!this.online(r)) return {ok: false, error: (r.data.hub_name || 'That PC') + ' is offline right now, so it can\'t do that. Try again when it\'s switched on.'};
+    var row;
+    try { row = (await this.sb('POST', '/rest/v1/castwall_commands', this.legacy ? {cmd: cmd} : {cmd: cmd, hub_id: this.cur}, 'return=representation'))[0]; }
+    catch (e) { return {ok: false, error: e.message === 'login' ? 'Please log in again.' : e.message}; }
+    if (!('reply' in row)) this.needUpdate = true;
+    var until = Date.now() + (timeoutMs || 45000);
+    while (Date.now() < until) {
+      await new Promise(function(res){ setTimeout(res, 700); });
+      var got;
+      try { got = (await this.sb('GET', '/rest/v1/castwall_commands?select=*&id=eq.' + row.id))[0]; } catch (e) { continue; }
+      if (got && got.done) {
+        this.lastLoad = 0;
+        this.sb('DELETE', '/rest/v1/castwall_commands?id=eq.' + row.id).catch(function(){});
+        if (got.reply && typeof got.reply === 'object' && !Array.isArray(got.reply)) return got.reply;
+        if (got.reply !== null && got.reply !== undefined) return got.reply;
+        return got.ok ? {ok: true, message: got.result, _noreply: !('reply' in got)} : {ok: false, error: got.result || 'It didn\'t work'};
+      }
+    }
+    try { await this.sb('DELETE', '/rest/v1/castwall_commands?done=eq.false&id=eq.' + row.id); } catch (e) {}
+    return {ok: false, error: 'The PC didn\'t answer in time. Check it\'s on and try again.'};
+  },
+  upload: function(file, onprog) {
+    // Supabase's free plan takes files up to 50 MB, so bigger ones go up in 45 MB pieces
+    // that CastWall joins back together on the PC.
+    var self = this, PIECE = 45 * 1024 * 1024;
+    return new Promise(async function(resolve) {
+      var r = await self.fresh();
+      if (!r || !self.online(r)) return resolve({ok: false, error: 'That PC is offline right now.'});
+      if (file.size > 900 * 1024 * 1024) return resolve({ok: false, error: 'Over 900 MB: too big for Supabase\'s free storage (1 GB). Upload this one on the PC itself.'});
+      var safe = file.name.replace(/[^\w.\- ]/g, '_');
+      var base = (self.sess.uid || 'me') + '/' + self.cur + '/' + Date.now() + '-' + safe;
+      var count = Math.max(1, Math.ceil(file.size / PIECE)), parts = [];
+      for (var i = 0; i < count; i++) {
+        var path = count === 1 ? base : base + '.part' + String(i).padStart(3, '0');
+        var res = await self.putPiece(path, file.slice(i * PIECE, Math.min(file.size, (i + 1) * PIECE)), file.type, function(done) {
+          if (onprog) onprog(Math.round((i * PIECE + done) / file.size * 90));
+        });
+        if (!res.ok) {
+          if (parts.length) { try { await self.sb('DELETE', '/storage/v1/object/castwall-uploads', {prefixes: parts}); } catch (e) {} }
+          return resolve(res);
+        }
+        parts.push(path);
+      }
+      if (onprog) onprog(95);
+      resolve(await self.cmd({action: 'fetch_upload', parts: parts, name: file.name}, 120000 + file.size / 1024 / 1024 * 3000));
+    });
+  },
+  putPiece: function(path, blob, type, onbytes) {
+    var self = this;
+    return new Promise(async function(resolve) {
+      var tok; try { tok = await self.token(); } catch (e) { return resolve({ok: false, error: 'Please log in again.'}); }
+      var x = new XMLHttpRequest();
+      x.open('POST', self.url + '/storage/v1/object/castwall-uploads/' + path.split('/').map(encodeURIComponent).join('/'));
+      x.setRequestHeader('Authorization', 'Bearer ' + tok); x.setRequestHeader('apikey', self.key);
+      x.setRequestHeader('x-upsert', 'true'); x.setRequestHeader('Content-Type', type || 'application/octet-stream');
+      x.upload.onprogress = function(e){ if (e.lengthComputable && onbytes) onbytes(e.loaded); };
+      x.onload = function() {
+        if (x.status < 300) return resolve({ok: true});
+        var m = x.responseText; try { var j = JSON.parse(m); m = j.message || j.error || m; } catch (e) {}
+        if (/bucket/i.test(m)) m = 'Uploads need the CastWall update script in Supabase (see Settings on the PC).';
+        if (/quota|storage size|limit/i.test(m)) m = 'Supabase\'s free storage is full right now. Try again in a minute, or upload it on the PC.';
+        resolve({ok: false, error: m});
+      };
+      x.onerror = function(){ resolve({ok: false, error: 'upload failed (connection)'}); };
+      x.send(blob);
+    });
+  },
+  start: async function() {
+    document.title = 'CastWall';
+    $('logoutbtn').style.display = '';
+    $('logoutbtn').onclick = function(){ R.logout(); };
+    if (!this.sess || !this.url || !this.key) { this.showLogin(); }
+    refresh(); setInterval(refresh, 2500);
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) refresh(); });
+  }
+};
+
+// ---------- login
+async function showLogin() {
+  if (CW_REMOTE) { R.showLogin(); return; }
+  var a = await (await fetch('/api/auth')).json();
+  if (a.ok) { $('login').style.display = 'none'; return; }
+  $('loginmsg').textContent = a.has_password ? 'Enter the control panel password.' : 'First time here: choose a password for the control panel. You\'ll need it to manage CastWall from your phone or other computers.';
+  $('login').style.display = 'flex'; $('pw').focus();
+}
+async function login() {
+  if (CW_REMOTE) { return R.login(); }
+  var r = await fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({password: $('pw').value})});
+  var j = await r.json();
+  if (j.ok) { $('login').style.display = 'none'; $('pw').value = ''; refresh(); } else $('loginerr').textContent = j.error || 'Try again';
+}
+async function logout() { if (CW_REMOTE) return R.logout(); await fetch('/api/logout', {method:'POST'}); location.reload(); }
+
+// ---------- tabs
+document.querySelectorAll('#nav button').forEach(function(b){
+  b.onclick = function(){
+    document.querySelectorAll('#nav button').forEach(function(x){ x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab); });
+    location.hash = b.dataset.tab;
+    if (b.dataset.tab === 'media') loadMedia();
+    if (b.dataset.tab === 'reports') loadReport();
+    if (b.dataset.tab === 'settings') loadAlerts();
+    if (b.dataset.tab === 'displays') { lastThumb = 0; loadThumbs(); }
+  };
+});
+if (location.hash) { var tb = document.querySelector('#nav button[data-tab="'+location.hash.slice(1)+'"]'); if (tb) tb.click(); }
+
+// ---------- render
+function chDesc(c) {
+  switch (c.source) {
+    case 'media': var n = (c.items||[]).length; return n + ' item' + (n===1?'':'s') + ' · loops';
+    case 'web': return (c.url||'').replace(/^https?:\/\//,'').slice(0,60);
+    case 'test': return 'Test pattern';
+    case 'screen': return 'Whole desktop';
+    case 'monitor': return 'Monitor ' + c.monitor;
+    case 'window': return 'Window: ' + c.window;
+    case 'region': return 'Region ' + c.w + '×' + c.h;
+  }
+  return c.source;
+}
+function chName(id){ var c = S.channels.find(function(x){ return x.id === id; }); return c ? c.name : '(deleted channel)'; }
+function devName(id){ var d = S.devices.find(function(x){ return x.id === id; }); return d ? d.name : '(removed TV)'; }
+
+function render() {
+  $('hubinfo').textContent = (CW_REMOTE ? 'website ' + CW_PAGE + ' · PC ' : '') + 'v' + (S.version || '?') + (CW_REMOTE ? '' : ' · on ' + ((S.hub || {}).name || S.hostname) + ' (' + S.platform + ')');
+  $('clock').textContent = S.now;
+  $('logoutbtn').style.display = S.local ? 'none' : '';
+  document.querySelectorAll('.baseurl').forEach(function(e){ e.textContent = S.base; });
+  $('adminurl').textContent = S.base + '/admin';
+  document.querySelectorAll('.appurl').forEach(function(e){ e.textContent = S.base.replace('http://','') + '/app'; });
+  $('scanbtn').textContent = S.scanning ? 'Scanning…' : 'Scan for TVs';
+
+  // displays
+  var opts = '<option value="">— Off —</option>' + S.channels.map(function(c){ return '<option value="'+c.id+'">'+esc(c.name)+'</option>'; }).join('');
+  var devs = S.devices.slice().sort(function(a,b){ return (b.online-a.online) || a.name.localeCompare(b.name); });
+  var devHtml = devs.length ? devs.map(function(d){
+    var st = d.status || '', cls = st.indexOf('error')===0 ? 'err' : st.indexOf('waiting')===0 || st.indexOf('starting')===0 || st.indexOf('preparing')===0 ? 'wait' : (d.channel && d.online ? 'on' : '');
+    var pw = (d.power.methods||[]).length ? '<span class="badge" title="CastWall can turn this TV on/off">power control</span>' : '';
+    var sch = S.schedules.some(function(r){ return r.enabled && r.displays.indexOf(d.id) >= 0; }) ? '<span class="badge" title="Has a schedule">scheduled</span>' : '';
+    return '<div class="card '+(d.online?'':'off')+'"><span class="dot '+cls+'"></span>'+thumbHtml(d)+'<div class="grow"><div class="t">'+esc(d.name)+'<span class="badge">'+(KIND[d.kind]||d.kind)+'</span>'+pw+sch+'</div>'+
+      '<div class="s '+(cls==='err'?'err':'')+'" title="'+esc(st)+'">'+esc(d.address)+' · '+(d.online||d.channel ? esc(st) : 'not found (switched off?)')+'</div></div>'+
+      '<select data-dev="'+esc(d.id)+'" onchange="api(\'/api/assign\',{device:this.dataset.dev,channel:this.value})">'+opts+'</select>'+
+      '<button title="Settings" onclick="editDev(\''+esc(d.id)+'\')">⚙</button></div>';
+  }).join('') : '<div class="empty">'+(S.scanning?'Looking for TVs…':'No displays yet. Press “Scan for TVs”.')+'</div>';
+  if ($('devices')._h !== devHtml || document.activeElement === document.body) { $('devices').innerHTML = devHtml; $('devices')._h = devHtml; }
+  document.querySelectorAll('select[data-dev]').forEach(function(sel){ var d = S.devices.find(function(x){ return x.id === sel.dataset.dev; }); sel.value = d.channel || ''; });
+  var lg = $('log'), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 5;
+  lg.textContent = S.log.join('\n'); if (atBottom) lg.scrollTop = lg.scrollHeight;
+
+  // channels
+  $('channels').innerHTML = S.channels.length ? S.channels.map(function(c){
+    var st = c.rendering ? '<span class="ok">preparing '+(c.render_progress||0)+'%</span>' : c.running ? 'on air · '+c.viewers+' watching' : 'idle';
+    var showing = S.devices.filter(function(d){ return d.channel === c.id; }).map(function(d){ return d.name; });
+    return '<div class="card" style="align-items:flex-start"><span class="dot '+(c.running?'on':c.error?'err':c.rendering?'wait':'')+'" style="margin-top:6px"></span><div class="grow">'+
+      '<div class="t">'+esc(c.name)+(c.live?'<span class="badge live">live</span>':'<span class="badge always">keeps playing</span>')+'</div>'+
+      '<div class="s">'+esc(chDesc(c))+'</div><div class="s">'+st+(showing.length?' · on '+esc(showing.join(', ')):'')+'</div>'+
+      (c.error?'<div class="s err" title="'+esc(c.error)+'">'+esc(c.error)+'</div>':'')+
+      (c.rendering?'<div class="prog"><div style="width:'+(c.render_progress||0)+'%"></div></div>':'')+
+      '</div><div style="display:flex;flex-direction:column;gap:5px"><button class="small" onclick="previewCh(\''+c.id+'\')">Preview</button><button class="small" onclick="editChannel(\''+c.id+'\')">Edit</button></div></div>';
+  }).join('') : '<div class="empty">No channels yet.</div>';
+
+  // schedules
+  $('rules').innerHTML = S.schedules.length ? S.schedules.map(function(r, i){
+    var days = r.days.length === 7 ? 'Every day' : r.days.join() === '0,1,2,3,4' ? 'Weekdays' : r.days.join() === '5,6' ? 'Weekends' : r.days.map(function(d){ return DAYS[d]; }).join(' ');
+    var pw = (r.power_on ? ' · turns TV on' : '') + (r.power_off ? ' · turns TV off after' : '');
+    var running = r.status.indexOf('running') === 0;
+    return '<div class="card '+(r.enabled?'':'off')+'"><span class="dot '+(running?'on':'')+'"></span><div class="grow">'+
+      '<div class="t">'+esc(r.name || chName(r.channel))+'</div>'+
+      '<div class="s">'+esc(days)+' · '+r.start+'–'+r.end+' · '+esc(chName(r.channel))+' on '+esc(r.displays.map(devName).join(', ') || 'no TVs')+esc(pw)+'</div>'+
+      '<div class="s '+(running?'ok':'')+'">'+esc(r.status)+'</div></div>'+
+      '<label title="On/off" style="display:flex;align-items:center"><input type="checkbox" '+(r.enabled?'checked':'')+' onchange="toggleRule('+i+',this.checked)" style="transform:scale(1.3)"></label>'+
+      '<button class="small" onclick="editRule('+i+')">Edit</button></div>';
+  }).join('') : '<div class="empty">No schedules yet. Add one to switch TVs and channels automatically.</div>';
+
+  // settings
+  var w = S.platform === 'Windows';
+  $('startupcard').style.display = w ? '' : 'none';
+  $('startup').checked = !!S.startup;
+  renderRemote();
+  renderHub();
+  $('hubnote').innerHTML = 'CastWall is running on <b>'+esc((S.hub || {}).name || S.hostname)+'</b>. Videos, pictures, websites and schedules keep going for as long as <b>this device</b> is switched on; your other computers can be off. ' +
+    (w ? 'If this is the PC you want to turn off, run CastWall on a Raspberry Pi or a small always-on PC instead (see README), then manage it from here at its address.' : 'Manage it from any phone or computer at the address below.');
+}
+
+async function refresh() {
+  if (document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.tagName === 'SELECT')) return;
+  try {
+    var a = S.local;
+    S = await getJSON('/api/state');
+    S.local = a;
+    render();
+  } catch (e) {}
+}
+
+// ---------- displays
+function editDev(id) {
+  editingDev = id; var d = S.devices.find(function(x){ return x.id === id; });
+  $('devtitle').textContent = d.name + ' · ' + (KIND[d.kind]||d.kind);
+  $('d_name').value = d.name; $('d_keep').checked = d.keep_alive !== false;
+  var m = d.power.methods || [];
+  $('d_adb').checked = m.indexOf('adb') >= 0; $('d_wol').checked = m.indexOf('wol') >= 0; $('d_cec').checked = m.indexOf('cec') >= 0;
+  $('d_host').value = d.power.host || ''; $('d_mac').value = d.power.mac || ''; $('d_testmsg').textContent = '';
+  $('d_installbox').style.display = (d.kind === 'chromecast' || d.kind === 'dlna' || d.kind === 'player') ? '' : 'none';
+  $('d_installmsg').textContent = '';
+  $('dlgdev').showModal();
+}
+function devPatch() {
+  var m = []; if ($('d_adb').checked) m.push('adb'); if ($('d_wol').checked) m.push('wol'); if ($('d_cec').checked) m.push('cec');
+  return {name: $('d_name').value.trim(), keep_alive: $('d_keep').checked, power: {methods: m, host: $('d_host').value.trim(), mac: $('d_mac').value.trim()}};
+}
+async function saveDev() { await api('/api/device/update', {id: editingDev, patch: devPatch()}); $('dlgdev').close(); }
+async function testPower() {
+  await api('/api/device/update', {id: editingDev, patch: devPatch()});
+  $('d_testmsg').textContent = 'Testing… if the TV shows "Allow debugging?", tick Always allow and press Allow.';
+  var j = await api('/api/device/test_power', {id: editingDev});
+  $('d_testmsg').textContent = j.message || '';
+  var d = await getJSON('/api/state'); var dv = d.devices.find(function(x){ return x.id === editingDev; });
+  if (dv && dv.power.mac) $('d_mac').value = dv.power.mac;
+}
+async function powerDev(on) { await api('/api/device/update', {id: editingDev, patch: devPatch()}); await api('/api/device/power', {id: editingDev, on: on}); $('d_testmsg').textContent = 'Sent. Check the Activity log on the Displays tab for the result.'; }
+async function installApp() {
+  await api('/api/device/update', {id: editingDev, patch: devPatch()});
+  var j = await api('/api/device/install_app', {id: editingDev});
+  if (j.ok) { $('d_installmsg').textContent = 'Installing… watch the TV for an "Allow" prompt. Progress shows in Activity on the Displays tab.'; }
+}
+async function forgetDev() { if (confirm('Remove this display from CastWall? It will come back if found on the next scan.')) { await api('/api/device/forget', {id: editingDev}); $('dlgdev').close(); } }
+var INST = {host: '', until: 0, timer: null};
+document.querySelectorAll('#in_seg button').forEach(function(b){ b.onclick = function(){
+  document.querySelectorAll('#in_seg button').forEach(function(x){ x.classList.toggle('on', x === b); });
+  $('in_steps_g').style.display = b.dataset.k === 'g' ? '' : 'none'; $('in_steps_f').style.display = b.dataset.k === 'f' ? '' : 'none'; }; });
+function openInstall() {
+  var pl = (S && S.devices || []).filter(function(d){ return d.kind === 'player'; });
+  $('in_players').innerHTML = pl.length ? '<p style="margin:14px 0 6px"><b>TVs that already have the app</b> (update them to the latest version):</p>' + pl.map(function(d){
+    return '<div class="card"><span class="dot ' + (d.online ? 'on' : '') + '"></span><div class="grow"><div class="t">' + esc(d.name) + '</div><div class="s">' + esc(d.address || '') + (d.online ? '' : ' · offline') + '</div></div>' +
+      '<button onclick="updateApp(\'' + esc(d.id) + '\', \'' + esc(d.address || '') + '\')">Update app</button></div>'; }).join('') : '';
+  if (!INST.until || Date.now() > INST.until) $('in_status').style.display = 'none';
+  $('dlginst').showModal();
+}
+function watchInstall(host) {
+  INST.host = host; INST.until = Date.now() + 180000;
+  $('in_status').style.display = ''; $('in_status').textContent = 'Asking the home PC to install on ' + host + '…';
+  clearInterval(INST.timer);
+  INST.timer = setInterval(async function(){
+    if (Date.now() > INST.until) { clearInterval(INST.timer); return; }
+    var st = null; try { st = await getJSON('/api/state'); } catch (e) {}  // the page pauses refreshing while this window is open
+    var lines = (st && st.log || []).filter(function(l){ return l.indexOf(INST.host) >= 0 || (INST.name && l.indexOf(INST.name + ':') >= 0); });
+    if (lines.length) $('in_status').textContent = lines.slice(-6).join('\n');
+    var last = lines.length ? lines[lines.length - 1].toLowerCase() : '';
+    if (/installed|will appear on the displays list/.test(last)) { clearInterval(INST.timer); $('in_status').textContent += '\n\n✓ Done. The app should be open on the TV now.'; }
+  }, CW_REMOTE ? 3000 : 1500);
+}
+async function installAt() {
+  var h = $('installip').value.trim(); if (!h) { $('installip').focus(); return; }
+  INST.name = '';
+  var j = await api('/api/install_app_ip', {host: h});
+  if (j.ok) watchInstall(h.replace(/^https?:\/\//, '').split('/')[0].split(':')[0]);
+}
+async function updateApp(id, addr) {
+  INST.name = devName(id);
+  var j = await api('/api/device/install_app', {id: id});
+  if (j.ok) watchInstall(addr || INST.name);
+}
+function addManual() { var u = $('manualurl').value.trim(); if (u) api('/api/device/manual', {location: u}); }
+
+// ---------- channels
+async function editChannel(id) {
+  editingCh = id || null;
+  SRC = await getJSON('/api/sources'); MEDIA = SRC.media;
+  var c = id ? S.channels.find(function(x){ return x.id === id; }) : {name:'', source:'media', fps:25, width:1280, bitrate:4000, items:[], monitor:1};
+  $('chtitle').textContent = id ? 'Edit channel' : 'New channel';
+  $('chdel').style.display = id ? '' : 'none';
+  $('c_name').value = c.name || ''; $('c_source').value = c.source;
+  plItems = JSON.parse(JSON.stringify(c.items || []));
+  $('c_url').value = c.url || ''; $('c_zoom').value = String(c.zoom || 100); $('c_reload').value = String(c.reload_minutes || 0); $('c_webfps').value = String(c.web_fps || 2);
+  $('c_monitor').innerHTML = SRC.monitors.map(function(m){ return '<option value="'+m.index+'">Monitor '+m.index+' — '+m.width+'×'+m.height+'</option>'; }).join('') || '<option value="1">Monitor 1</option>';
+  $('c_monitor').value = c.monitor || 1;
+  var wins = SRC.windows.slice(); if (c.window && wins.indexOf(c.window) < 0) wins.unshift(c.window);
+  $('c_window').innerHTML = wins.map(function(w){ return '<option>'+esc(w)+'</option>'; }).join('') || '<option value="">(window capture works when CastWall runs on Windows)</option>';
+  if (c.window) $('c_window').value = c.window;
+  ['x','y','w','h'].forEach(function(k){ if (c[k] != null) $('c_'+k).value = c[k]; });
+  $('c_audio').innerHTML = '<option value="">No sound</option>' + SRC.audio.map(function(a){ return '<option>'+esc(a)+'</option>'; }).join('');
+  $('c_audio').value = c.audio_device || '';
+  $('c_width').value = String(c.width || 1280); $('c_fps').value = String(c.fps || 25); $('c_bitrate').value = c.bitrate || 4000;
+  $('chuploads').innerHTML = '';
+  renderPlist(); syncCh(); $('dlgch').showModal();
+}
+function syncCh() {
+  var s = $('c_source').value, win = SRC && SRC.platform === 'Windows';
+  document.querySelectorAll('#dlgch [data-for]').forEach(function(el){
+    var f = el.dataset.for, show = f === s;
+    if (f === 'audio') show = win && ['screen','monitor','region','window'].indexOf(s) >= 0;
+    if (f === 'fps') show = s !== 'web';
+    el.style.display = show ? '' : 'none';
+  });
+  $('webwarn').classList.toggle('err', s === 'web' && SRC && !SRC.web);
+  if (s === 'web' && SRC && !SRC.web) $('webwarn').textContent = 'Website channels need the browser add-on. Run the installer again and choose to add it.';
+}
+function renderPlist() {
+  $('plist').innerHTML = plItems.length ? plItems.map(function(it, i){
+    var m = MEDIA.find(function(x){ return x.name === it.file; });
+    var isImg = m ? m.image : /\.(jpe?g|png|bmp|webp|gif)$/i.test(it.file||'');
+    return '<div class="it"><span class="n" title="'+esc(it.file)+'">'+(isImg?'🖼 ':'🎬 ')+esc(it.file)+(m?'':' <span class="err">(missing)</span>')+'</span>'+
+      (isImg ? '<input type="number" min="1" value="'+(it.duration||10)+'" onchange="plItems['+i+'].duration=+this.value" title="Seconds on screen"> s' : '<span class="s" style="color:var(--dim)">'+(m?fmtDur(m.duration):'')+'</span>'+
+        (isImg ? '' : ' <label title="Play this video without sound" style="color:var(--dim);white-space:nowrap"><input type="checkbox" '+(it.mute?'checked ':'')+'onchange="plItems['+i+'].mute=this.checked"> 🔇 mute</label>'))+
+      '<button class="small" onclick="moveItem('+i+',-1)">↑</button><button class="small" onclick="moveItem('+i+',1)">↓</button><button class="small danger" onclick="plItems.splice('+i+',1);renderPlist()">✕</button></div>';
+  }).join('') : '<div class="it" style="color:var(--dim)">Empty: add videos or pictures below.</div>';
+  $('c_addfile').innerHTML = MEDIA.length ? MEDIA.map(function(m){ return '<option>'+esc(m.name)+'</option>'; }).join('') : '<option value="">(no media yet: upload some)</option>';
+}
+function addItem() { var f = $('c_addfile').value; if (!f) return; var m = MEDIA.find(function(x){ return x.name === f; }); plItems.push(m && m.image ? {file:f, duration:10} : {file:f}); renderPlist(); }
+function moveItem(i, d) { var j = i + d; if (j < 0 || j >= plItems.length) return; var t = plItems[i]; plItems[i] = plItems[j]; plItems[j] = t; renderPlist(); }
+async function saveChannel() {
+  var s = $('c_source').value;
+  var cfg = {name: $('c_name').value.trim(), source: s, width: +$('c_width').value, fps: +$('c_fps').value, bitrate: +$('c_bitrate').value || 4000};
+  if (s === 'media') { if (!plItems.length) return alert('Add at least one video or picture'); cfg.items = plItems; }
+  if (s === 'web') { var u = $('c_url').value.trim(); if (!u) return alert('Enter a website address'); if (!/^[a-z]+:/i.test(u)) u = 'https://' + u; cfg.url = u; cfg.zoom = +$('c_zoom').value; cfg.reload_minutes = +$('c_reload').value; cfg.web_fps = +$('c_webfps').value; }
+  if (s === 'monitor') cfg.monitor = +$('c_monitor').value;
+  if (s === 'window') cfg.window = $('c_window').value;
+  if (s === 'region') ['x','y','w','h'].forEach(function(k){ cfg[k] = +$('c_'+k).value; });
+  if (SRC.platform === 'Windows') cfg.audio_device = $('c_audio').value;
+  if (!cfg.name) cfg.name = s === 'media' ? (plItems[0].file.replace(/\.\w+$/,'') + (plItems.length > 1 ? ' + '+(plItems.length-1)+' more' : '')) : s === 'web' ? cfg.url.replace(/^https?:\/\//,'').split('/')[0] : chDesc(cfg);
+  var j = await api('/api/channel', {id: editingCh, cfg: cfg});
+  if (j.ok) $('dlgch').close();
+}
+async function delChannel() { if (confirm('Delete this channel? TVs showing it will stop, and schedules using it are paused.')) { await api('/api/channel/delete', {id: editingCh}); $('dlgch').close(); } }
+
+// ---------- media
+async function loadMedia() {
+  try { MEDIA = await getJSON('/api/media'); } catch (e) { return; }
+  var used = {}; S.channels.forEach(function(c){ (c.items||[]).forEach(function(it){ (used[it.file] = used[it.file] || []).push(c.name); }); });
+  $('medialist').innerHTML = MEDIA.length ? MEDIA.map(function(m){
+    return '<div class="card"><span style="font-size:20px">'+(m.image?'🖼':'🎬')+'</span><div class="grow"><div class="t">'+esc(m.name)+'</div>'+
+      '<div class="s">'+fmtSize(m.size)+(m.image?'':' · '+fmtDur(m.duration))+(m.width?' · '+m.width+'×'+m.height:'')+(used[m.name]?' · in '+esc(used[m.name].join(', ')):'')+'</div></div>'+
+      '<button class="small danger" onclick="delMedia(\''+esc(m.name).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')">Delete</button></div>';
+  }).join('') : '<div class="empty">Nothing uploaded yet.</div>';
+}
+async function delMedia(n) { if (confirm('Delete '+n+'? Playlists using it will skip it after they are next saved.')) { await api('/api/media/delete', {name:n}); loadMedia(); } }
+function uploadFiles(files, toPlaylist) {
+  Array.prototype.forEach.call(files, function(f){
+    var box = $(toPlaylist ? 'chuploads' : 'uploads'), el = document.createElement('div');
+    el.className = 'hint'; el.innerHTML = esc(f.name) + ' <span>0%</span><div class="prog"><div style="width:0"></div></div>'; box.appendChild(el);
+    function prog(p) { el.querySelector('span').textContent = p+'%'; el.querySelector('.prog div').style.width = p+'%'; }
+    async function done(j) {
+      if (j.ok) { el.remove(); if (toPlaylist) { MEDIA = await getJSON('/api/media'); }; if (toPlaylist) { var m = MEDIA.find(function(q){ return q.name === j.name; }); plItems.push(m && m.image ? {file:j.name, duration:10} : {file:j.name}); renderPlist(); } loadMedia(); }
+      else { el.innerHTML = '<span class="err">'+esc(f.name)+': '+esc(j.error || 'upload failed')+'</span>'; }
+    }
+    if (CW_REMOTE) { R.upload(f, prog).then(done); return; }
+    var x = new XMLHttpRequest();
+    x.open('POST', '/api/media/upload?name=' + encodeURIComponent(f.name));
+    x.setRequestHeader('X-CastWall', '1');
+    x.upload.onprogress = function(e){ if (e.lengthComputable) prog(Math.round(e.loaded/e.total*100)); };
+    x.onload = function(){ var j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} done(j); };
+    x.onerror = function(){ el.innerHTML = '<span class="err">'+esc(f.name)+': upload failed</span>'; };
+    x.send(f);
+  });
+}
+var drop = $('drop');
+['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
+drop.addEventListener('drop', function(e){ uploadFiles(e.dataTransfer.files); });
+
+// ---------- schedules
+function editRule(i) {
+  editingRule = (i === undefined) ? null : i;
+  var r = editingRule === null ? {name:'', channel:(S.channels[0]||{}).id, displays:[], days:[0,1,2,3,4], start:'08:00', end:'18:00', power_on:false, power_off:false, enabled:true} : S.schedules[i];
+  $('ruletitle').textContent = editingRule === null ? 'New schedule' : 'Edit schedule';
+  $('ruledel').style.display = editingRule === null ? 'none' : '';
+  $('r_name').value = r.name || '';
+  $('r_channel').innerHTML = S.channels.map(function(c){ return '<option value="'+c.id+'">'+esc(c.name)+(c.live?' (live, needs this computer on)':'')+'</option>'; }).join('');
+  $('r_channel').value = r.channel;
+  rulePer = Object.assign({}, r.channels || {});
+  $('r_displays').innerHTML = S.devices.map(function(d){ return '<label><input type="checkbox" value="'+esc(d.id)+'" '+(r.displays.indexOf(d.id)>=0?'checked':'')+' onchange="powerHint(); perDisplay()"> '+esc(d.name)+' <span class="badge">'+(KIND[d.kind]||d.kind)+'</span></label>'; }).join('') || '<span class="hint">No displays yet: scan for TVs first.</span>';
+  setDays(r.days.slice());
+  $('r_start').value = r.start; $('r_end').value = r.end;
+  $('r_on').checked = !!r.power_on; $('r_off').checked = !!r.power_off; $('r_enabled').checked = r.enabled !== false;
+  powerHint(); perDisplay(); $('dlgrule').showModal();
+}
+function setDays(d) {
+  ruleDays = d;
+  $('r_days').innerHTML = DAYS.map(function(n, i){ return '<button class="'+(ruleDays.indexOf(i)>=0?'on':'')+'" onclick="toggleDay('+i+')">'+n+'</button>'; }).join('');
+}
+function toggleDay(i) { var k = ruleDays.indexOf(i); if (k >= 0) ruleDays.splice(k, 1); else ruleDays.push(i); setDays(ruleDays); }
+function checkedDisplays() { return Array.prototype.map.call(document.querySelectorAll('#r_displays input:checked'), function(x){ return x.value; }); }
+var rulePer = {};  // TV id -> its own channel for this schedule (missing = same as Show)
+function perDisplay() {
+  var ids = checkedDisplays(), base = $('r_channel').value;
+  ids.forEach(function(id){ if (!rulePer[id]) rulePer[id] = base; });
+  $('r_perdisp').innerHTML = ids.length ? ids.map(function(id){
+    var d = S.devices.find(function(x){ return x.id === id; });
+    var opts = S.channels.map(function(c){ return '<option value="'+esc(c.id)+'"'+(rulePer[id]===c.id?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('');
+    return '<label style="display:flex;gap:8px;align-items:center;color:var(--text)">'+esc(d ? d.name : id)+' shows <select data-did="'+esc(id)+'" onchange="setRulePer(this)">'+opts+'</select></label>';
+  }).join('') : '<span class="hint">Pick TVs above to choose what each one shows.</span>';
+}
+function setRulePer(el) { if (el.value) rulePer[el.dataset.did] = el.value; else delete rulePer[el.dataset.did]; }
+function powerHint() {
+  var no = checkedDisplays().map(function(id){ return S.devices.find(function(d){ return d.id === id; }); }).filter(function(d){ return d && !(d.power.methods||[]).length; });
+  $('r_powerhint').textContent = no.length ? 'Power on/off needs TV control set up (⚙ on the Displays tab) for: ' + no.map(function(d){ return d.name; }).join(', ') + '. Without it, CastWall still starts and stops the picture, and casting often wakes Chromecast TVs by itself.' : '';
+}
+async function saveRules(rules) { return api('/api/schedules', {rules: rules}); }
+async function saveRule() {
+  var r = {name: $('r_name').value.trim(), channel: $('r_channel').value, displays: checkedDisplays(), days: ruleDays.slice().sort(),
+           start: $('r_start').value, end: $('r_end').value, power_on: $('r_on').checked, power_off: $('r_off').checked, enabled: $('r_enabled').checked};
+  if (!r.channel) return alert('Make a channel first');
+  if (!r.displays.length) return alert('Pick at least one TV');
+  if (!r.days.length) return alert('Pick at least one day');
+  if (!r.start || !r.end || r.start === r.end) return alert('Set different start and end times');
+  // the first TV's channel is the schedule's default; any TV that differs gets its own entry
+  r.channel = rulePer[r.displays[0]] || r.channel;
+  r.channels = {};
+  r.displays.forEach(function(id){ if (rulePer[id] && rulePer[id] !== r.channel) r.channels[id] = rulePer[id]; });
+  var rules = S.schedules.map(function(x){ var y = Object.assign({}, x); delete y.status; return y; });
+  if (editingRule === null) rules.push(r); else { r.id = rules[editingRule].id; rules[editingRule] = r; }
+  var j = await saveRules(rules); if (j.ok) $('dlgrule').close();
+}
+async function delRule() {
+  if (!confirm('Delete this schedule?')) return;
+  var rules = S.schedules.filter(function(_, i){ return i !== editingRule; }).map(function(x){ var y = Object.assign({}, x); delete y.status; return y; });
+  await saveRules(rules); $('dlgrule').close();
+}
+function toggleRule(i, on) { var rules = S.schedules.map(function(x){ var y = Object.assign({}, x); delete y.status; return y; }); rules[i].enabled = on; saveRules(rules); }
+
+// ---------- home PC for this network
+var hoCopy = true;
+function renderHub() {
+  var h = S.hub || {}, b = $('hubbanner'), other = (h.others || []).find(function(o){ return o.role === 'home'; });
+  var openOther = other ? '<button onclick="openPc(\'' + esc(other.hub_id) + '\', \'' + esc(other.url) + '\')">Open ' + esc(other.name) + '\'s control panel</button>' : '';
+  var askBtn = other ? '<button class="primary" onclick="askHandover(\'' + esc(other.hub_id) + '\')">Ask ' + esc(other.name) + ' to make this PC the home PC</button>' : '';
+  var inc = h.incoming, out = h.outgoing, html = '', cls = '';
+  if (h.role === 'home' && inc) {
+    cls = 'warn';
+    html = '<b>' + esc(inc.from_name) + ' (' + esc(inc.ip) + ') is asking to become the home PC for this network.</b> If you allow it, this PC goes on standby and ' + esc(inc.from_name) + ' takes over the TVs here.' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="ho_copy" ' + (hoCopy ? 'checked' : '') + ' onchange="hoCopy=this.checked"> Also give it everything from this PC: channels, schedules, TVs, videos and the Control from anywhere link</label>' +
+      '<div class="btns"><button class="primary" onclick="replyHandover(true)">Allow</button><button onclick="replyHandover(false)">Decline</button></div>';
+  } else if (out && out.status !== 'done') {
+    cls = out.status === 'error' || out.status === 'declined' ? 'bad' : 'warn';
+    var msg = out.status === 'waiting' ? '<b>Request sent to ' + esc(out.to_name) + '.</b> Waiting for someone to press <b>Allow</b> in ' + esc(out.to_name) + '\'s control panel…' : esc(out.message);
+    html = msg + '<div class="btns">' + (out.status === 'waiting' ? '<button onclick="cancelHandover()">Cancel request</button>' : '') +
+      ((out.status === 'declined' || out.status === 'error') ? askBtn + '<button onclick="cancelHandover()">OK</button>' : '') + '</div>';
+  } else if (h.role !== 'home' && !other && h.gone_home) {
+    cls = 'bad';
+    var since = new Date(h.gone_home.since * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    html = '<b>The home PC (' + esc(h.gone_home.name) + ') has gone offline</b>. It stopped answering at ' + since + ', so the TVs here aren\'t being looked after. Make this PC the home PC? (It uses this PC\'s own channels and videos.)' +
+      '<div class="btns"><button class="primary" onclick="setRole(\'home\')">Make this PC the home PC</button><button onclick="setRole(\'standby\')">Keep waiting</button></div>' +
+      '<div class="hint" style="margin-top:6px">Checking every 10 seconds; this message disappears if it comes back.</div>';
+  } else if (h.role === 'home' && other) {
+    cls = 'bad';
+    html = '<b>Another home PC is on this network: ' + esc(other.name) + '.</b> Two home PCs will fight over the same TVs. Close CastWall on one of them, or put this PC on standby.' +
+      '<div class="btns"><button onclick="setRole(\'standby\')">Put this PC on standby</button>' + openOther + '</div>';
+  } else if (!h.role && !h.checked) {
+    html = 'Checking this network for a home PC…';
+  } else if (!h.role && !other) {
+    cls = 'warn';
+    html = '<b>This network has no home PC yet.</b> Make this PC the home PC? It will find the TVs here, cast to them and run their schedules.' +
+      '<div class="btns"><button class="primary" onclick="setRole(\'home\')">Make this PC the home PC</button><button onclick="setRole(\'standby\')">Not now</button></div>';
+  } else if (!h.role && other) {
+    cls = 'warn';
+    html = '<b>This network already has a home PC: ' + esc(other.name) + '.</b> This PC stays on standby so they don\'t clash. To take over, ask ' + esc(other.name) + ': someone there presses Allow, and it can hand over its channels, TVs and videos too.' +
+      '<div class="btns">' + askBtn + '<button onclick="setRole(\'standby\')">Keep on standby</button>' + openOther + '</div>';
+  } else if (h.role === 'standby') {
+    cls = 'warn';
+    html = '<b>This PC is on standby</b>, so it doesn\'t cast or run schedules.' + (other ? ' The home PC on this network is <b>' + esc(other.name) + '</b>.' : ' No other home PC was found on this network.') +
+      '<div class="btns">' + (other ? askBtn + openOther : '<button class="primary" onclick="setRole(\'home\')">Make this PC the home PC</button>') + '</div>';
+  }
+  b.className = cls; b.innerHTML = html; b.style.display = html ? 'block' : 'none';
+  if (document.activeElement !== $('hub_name')) $('hub_name').value = h.name || '';
+  $('hub_rolehint').textContent = h.role === 'home' ? 'This PC is the home PC for its network. The name shows on your away-from-home page, so you can tell places apart.' :
+    'This PC is not the home PC right now (see the message at the top).';
+}
+async function askHandover(id) { var j = await api('/api/hub/ask', {hub_id: id}); if (j.ok) toastMsg(j.message); }
+async function cancelHandover() { await api('/api/hub/cancel'); }
+async function replyHandover(allow) {
+  var copy = hoCopy;
+  if (allow && !confirm('Hand over the home PC job? This PC will go on standby.' + (copy ? '\n\nIt will also send its channels, schedules, TVs and videos.' : ''))) return;
+  var j = await api('/api/hub/reply', {allow: allow, copy: copy});
+  if (j.ok) toastMsg(j.message);
+}
+function toastMsg(m) { var l = $('log'); if (l) l.textContent += '\n' + m; }
+async function setRole(r) { await api('/api/hub/role', {role: r}); }
+function takeOver() {
+  var other = ((S.hub || {}).others || []).find(function(o){ return o.role === 'home'; });
+  if (confirm('Make this PC the home PC instead?' + (other ? '\n\nThen close CastWall on ' + other.name + ' (or put it on standby) so the two don\'t clash.' : ''))) setRole('home');
+}
+async function saveHubName() { await api('/api/hub/name', {name: $('hub_name').value}); }
+
+// ---------- control from anywhere
+var lastRemoteKey = '';
+function renderRemote() {
+  var r = S.remote || {};
+  if (CW_REMOTE) {
+    $('rm_off').style.display = 'none'; $('rm_on').style.display = 'none';
+    var box = $('rm_web'); if (!box) { box = document.createElement('p'); box.id = 'rm_web'; box.className = 'hint'; $('rm_on').parentNode.insertBefore(box, $('rm_on')); }
+    var list = R.rows.map(function(r){
+      var d = r.data, on = R.online(r), role = (d.role || 'home') === 'home' ? 'home PC' : 'standby';
+      return '<div class="card"><span class="dot ' + (on ? 'on' : '') + '"></span><div class="grow"><div class="t">' + esc(d.hub_name || d.hostname || r.hub_id) + '<span class="badge">' + role + '</span></div>' +
+        '<div class="s">' + (on ? 'online' : 'offline since ' + new Date((d.pushed_at || 0) * 1000).toLocaleString()) + (d.version ? ' · v' + esc(d.version) : '') + (d.ip ? ' · ' + esc(d.ip) : '') + '</div></div>' +
+        (on ? '' : '<button class="small danger" onclick="R.forget(\'' + esc(r.hub_id) + '\')">Remove</button>') + '</div>';
+    }).join('');
+    box.innerHTML = 'You\'re using CastWall from anywhere right now. To change the Supabase connection itself, use Settings on the PC.' +
+      '<br><br><b style="color:var(--text)">PCs on this account</b><br>A PC you remove comes back by itself if it connects again.<div style="margin-top:8px">' + list + '</div>';
+    return;
+  }
+  $('rm_off').style.display = r.enabled ? 'none' : '';
+  $('rm_on').style.display = r.enabled ? '' : 'none';
+  if (!r.enabled) {
+    if (document.activeElement && document.activeElement.id && document.activeElement.id.indexOf('rm_') === 0) return;
+    if (!$('rm_url').value) $('rm_url').value = r.url || '';
+    if (!$('rm_key').value) $('rm_key').value = r.key || '';
+    if (!$('rm_email').value) $('rm_email').value = r.email || '';
+    return;
+  }
+  $('rm_dot').className = 'dot ' + (r.online ? 'on' : 'err');
+  $('rm_title').textContent = 'Connected as ' + r.email;
+  $('rm_status').innerHTML = r.online ? 'In sync with Supabase' : esc('Not syncing: ' + (r.status || 'starting…')) +
+    ((r.status || '').indexOf('update') >= 0 ? ' <button class="small" onclick="copySql(\'update.sql\')">Copy update script</button>' : '');
+  if (document.activeElement !== $('rm_page')) $('rm_page').value = S.remote_page || '';
+  var page = (S.remote_page || '').trim();
+  var key = page + '|' + r.url + '|' + r.key;
+  if (key === lastRemoteKey) return;
+  lastRemoteKey = key;
+  if (!page) { $('rm_linkbox').style.display = 'none'; return; }
+  if (!/^https?:\/\//.test(page)) page = 'https://' + page;
+  var link = page.split('#')[0] + '#u=' + encodeURIComponent(r.url) + '&k=' + encodeURIComponent(r.key);
+  $('rm_link').href = link; $('rm_link').textContent = link;
+  try { var qr = qrcode(0, 'M'); qr.addData(link); qr.make(); $('rm_qr').innerHTML = qr.createSvgTag(4, 0); } catch (e) { $('rm_qr').textContent = ''; }
+  $('rm_linkbox').style.display = 'flex';
+}
+async function remoteConnect() {
+  $('rm_msg').textContent = 'Connecting…';
+  var j = await api('/api/remote/connect', {url: $('rm_url').value, key: $('rm_key').value, email: $('rm_email').value, password: $('rm_pw').value, remember: $('rm_remember').checked});
+  $('rm_msg').textContent = j.ok ? 'Connected' : ''; $('rm_pw').value = '';
+}
+async function savePage() { await api('/api/remote/page', {page: $('rm_page').value}); lastRemoteKey = ''; }
+async function copySql(name) {
+  var t = await (await fetch('/static/' + (name || 'setup.sql'))).text();
+  try { await navigator.clipboard.writeText(t); alert('Script copied - paste it into Supabase\'s SQL Editor and click Run.'); }
+  catch (e) { var w = window.open(); w.document.body.innerText = t; }
+}
+
+// ---------- settings
+async function changePw() {
+  var j = await api('/api/password', {old: $('pw_old').value, new: $('pw_new').value});
+  if (j.ok) { $('pw_old').value = ''; $('pw_new').value = ''; alert('Password changed'); }
+}
+
+(async function start() {
+  if (CW_REMOTE) {
+    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(function(){});
+    showAppBtn();
+    R.init(); return R.start();
+  }
+  var a = await (await fetch('/api/auth')).json();
+  S.local = a.local;
+  if (!a.ok) await showLogin(); else if (!a.has_password) { setTimeout(function(){ if (confirm('Set a password now so you can manage CastWall from your phone or other computers?')) { document.querySelector('#nav button[data-tab="settings"]').click(); $('pw_new').focus(); } }, 800); }
+  refresh(); setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>
