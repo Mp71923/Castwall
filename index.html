@@ -371,8 +371,10 @@
 <dialog id="dlgrule">
   <h3 id="ruletitle">Schedule</h3>
   <div class="row"><label>Name</label><input id="r_name" placeholder="e.g. Opening hours"></div>
-  <div class="row"><label>Show</label><select id="r_channel"></select></div>
+  <select id="r_channel" style="display:none"></select>
   <div class="row" style="align-items:start"><label>On</label><div class="checks" id="r_displays"></div></div>
+  <div class="row" style="align-items:start"><label>Each TV</label><div><div class="checks" id="r_perdisp" style="max-height:none"></div>
+    <p class="hint" style="margin:6px 0 0">Pick what each TV shows. Start and end times are the same for all of them.</p></div></div>
   <div class="row"><label>Days</label><div><div class="days" id="r_days"></div>
     <div style="margin-top:6px;display:flex;gap:6px"><button class="small" onclick="setDays([0,1,2,3,4])">Weekdays</button><button class="small" onclick="setDays([5,6])">Weekends</button><button class="small" onclick="setDays([0,1,2,3,4,5,6])">Every day</button></div></div></div>
   <div class="row"><label>From</label><div style="display:flex;gap:8px;align-items:center"><input id="r_start" type="time" value="08:00"> to <input id="r_end" type="time" value="18:00"></div></div>
@@ -1107,7 +1109,8 @@ function renderPlist() {
     var m = MEDIA.find(function(x){ return x.name === it.file; });
     var isImg = m ? m.image : /\.(jpe?g|png|bmp|webp|gif)$/i.test(it.file||'');
     return '<div class="it"><span class="n" title="'+esc(it.file)+'">'+(isImg?'🖼 ':'🎬 ')+esc(it.file)+(m?'':' <span class="err">(missing)</span>')+'</span>'+
-      (isImg ? '<input type="number" min="1" value="'+(it.duration||10)+'" onchange="plItems['+i+'].duration=+this.value" title="Seconds on screen"> s' : '<span class="s" style="color:var(--dim)">'+(m?fmtDur(m.duration):'')+'</span>')+
+      (isImg ? '<input type="number" min="1" value="'+(it.duration||10)+'" onchange="plItems['+i+'].duration=+this.value" title="Seconds on screen"> s' : '<span class="s" style="color:var(--dim)">'+(m?fmtDur(m.duration):'')+'</span>'+
+        (isImg ? '' : ' <label title="Play this video without sound" style="color:var(--dim);white-space:nowrap"><input type="checkbox" '+(it.mute?'checked ':'')+'onchange="plItems['+i+'].mute=this.checked"> 🔇 mute</label>'))+
       '<button class="small" onclick="moveItem('+i+',-1)">↑</button><button class="small" onclick="moveItem('+i+',1)">↓</button><button class="small danger" onclick="plItems.splice('+i+',1);renderPlist()">✕</button></div>';
   }).join('') : '<div class="it" style="color:var(--dim)">Empty: add videos or pictures below.</div>';
   $('c_addfile').innerHTML = MEDIA.length ? MEDIA.map(function(m){ return '<option>'+esc(m.name)+'</option>'; }).join('') : '<option value="">(no media yet: upload some)</option>';
@@ -1173,11 +1176,12 @@ function editRule(i) {
   $('r_name').value = r.name || '';
   $('r_channel').innerHTML = S.channels.map(function(c){ return '<option value="'+c.id+'">'+esc(c.name)+(c.live?' (live, needs this computer on)':'')+'</option>'; }).join('');
   $('r_channel').value = r.channel;
-  $('r_displays').innerHTML = S.devices.map(function(d){ return '<label><input type="checkbox" value="'+esc(d.id)+'" '+(r.displays.indexOf(d.id)>=0?'checked':'')+' onchange="powerHint()"> '+esc(d.name)+' <span class="badge">'+(KIND[d.kind]||d.kind)+'</span></label>'; }).join('') || '<span class="hint">No displays yet: scan for TVs first.</span>';
+  rulePer = Object.assign({}, r.channels || {});
+  $('r_displays').innerHTML = S.devices.map(function(d){ return '<label><input type="checkbox" value="'+esc(d.id)+'" '+(r.displays.indexOf(d.id)>=0?'checked':'')+' onchange="powerHint(); perDisplay()"> '+esc(d.name)+' <span class="badge">'+(KIND[d.kind]||d.kind)+'</span></label>'; }).join('') || '<span class="hint">No displays yet: scan for TVs first.</span>';
   setDays(r.days.slice());
   $('r_start').value = r.start; $('r_end').value = r.end;
   $('r_on').checked = !!r.power_on; $('r_off').checked = !!r.power_off; $('r_enabled').checked = r.enabled !== false;
-  powerHint(); $('dlgrule').showModal();
+  powerHint(); perDisplay(); $('dlgrule').showModal();
 }
 function setDays(d) {
   ruleDays = d;
@@ -1185,6 +1189,17 @@ function setDays(d) {
 }
 function toggleDay(i) { var k = ruleDays.indexOf(i); if (k >= 0) ruleDays.splice(k, 1); else ruleDays.push(i); setDays(ruleDays); }
 function checkedDisplays() { return Array.prototype.map.call(document.querySelectorAll('#r_displays input:checked'), function(x){ return x.value; }); }
+var rulePer = {};  // TV id -> its own channel for this schedule (missing = same as Show)
+function perDisplay() {
+  var ids = checkedDisplays(), base = $('r_channel').value;
+  ids.forEach(function(id){ if (!rulePer[id]) rulePer[id] = base; });
+  $('r_perdisp').innerHTML = ids.length ? ids.map(function(id){
+    var d = S.devices.find(function(x){ return x.id === id; });
+    var opts = S.channels.map(function(c){ return '<option value="'+esc(c.id)+'"'+(rulePer[id]===c.id?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('');
+    return '<label style="display:flex;gap:8px;align-items:center;color:var(--text)">'+esc(d ? d.name : id)+' shows <select data-did="'+esc(id)+'" onchange="setRulePer(this)">'+opts+'</select></label>';
+  }).join('') : '<span class="hint">Pick TVs above to choose what each one shows.</span>';
+}
+function setRulePer(el) { if (el.value) rulePer[el.dataset.did] = el.value; else delete rulePer[el.dataset.did]; }
 function powerHint() {
   var no = checkedDisplays().map(function(id){ return S.devices.find(function(d){ return d.id === id; }); }).filter(function(d){ return d && !(d.power.methods||[]).length; });
   $('r_powerhint').textContent = no.length ? 'Power on/off needs TV control set up (⚙ on the Displays tab) for: ' + no.map(function(d){ return d.name; }).join(', ') + '. Without it, CastWall still starts and stops the picture, and casting often wakes Chromecast TVs by itself.' : '';
@@ -1197,6 +1212,10 @@ async function saveRule() {
   if (!r.displays.length) return alert('Pick at least one TV');
   if (!r.days.length) return alert('Pick at least one day');
   if (!r.start || !r.end || r.start === r.end) return alert('Set different start and end times');
+  // the first TV's channel is the schedule's default; any TV that differs gets its own entry
+  r.channel = rulePer[r.displays[0]] || r.channel;
+  r.channels = {};
+  r.displays.forEach(function(id){ if (rulePer[id] && rulePer[id] !== r.channel) r.channels[id] = rulePer[id]; });
   var rules = S.schedules.map(function(x){ var y = Object.assign({}, x); delete y.status; return y; });
   if (editingRule === null) rules.push(r); else { r.id = rules[editingRule].id; rules[editingRule] = r; }
   var j = await saveRules(rules); if (j.ok) $('dlgrule').close();
