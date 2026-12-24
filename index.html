@@ -20,6 +20,18 @@
   header .meta { color:var(--dim); font-size:13px; }
   header .sp { flex:1; }
   nav { display:flex; gap:4px; padding:10px 20px 0; border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav#nav { display:none; position:absolute; top:62px; left:14px; z-index:50; flex-direction:column; align-items:stretch; gap:2px; background:#161a22; border:1px solid var(--line); border-radius:10px; padding:8px; min-width:250px; box-shadow:0 12px 30px rgba(0,0,0,.45); }
+  nav#nav.open { display:flex; }
+  nav#nav input { margin-bottom:6px; }
+  nav#nav button { text-align:left; border-bottom:none; border-left:3px solid transparent; font-size:15px; }
+  nav#nav button.on { border-left-color:var(--accent); }
+  nav#nav .tg { display:flex; flex-wrap:wrap; align-items:center; }
+  nav#nav .tg > button[data-tab] { flex:1; }
+  nav#nav .caret { background:none; border:none; color:var(--dim); padding:6px 10px; font-size:14px; }
+  nav#nav .sublist { display:none; width:100%; flex-direction:column; padding:2px 0 6px 14px; }
+  nav#nav .tg.open .sublist { display:flex; }
+  nav#nav button.sub { font-size:13px; color:var(--dim); padding:5px 10px; border-left:none; }
+  nav#nav button.sub:hover { color:var(--text); }
   nav button { background:none; border:none; border-bottom:2px solid transparent; border-radius:0; padding:8px 14px; color:var(--dim); font-weight:500; }
   nav button.on { color:var(--text); border-bottom-color:var(--accent); }
   main { padding:18px 20px; max-width:1100px; }
@@ -105,20 +117,26 @@
 </div></div>
 
 <header>
+  <button id="menuBtn" aria-label="Menu" aria-expanded="false" title="Menu" onclick="toggleMenu()" style="font-size:20px;line-height:1;padding:4px 12px">☰</button>
   <h1>CastWall</h1>
   <span class="meta" id="hubinfo"></span>
   <select id="pcpick" style="display:none;max-width:52vw" onchange="R.pick(this.value)"></select>
+  <button class="small" id="findpcbtn" onclick="findPC()" title="Check whether your PC is online" style="display:none">🔍 Find my PC</button>
+  <span class="meta" id="findmsg"></span>
   <span class="sp"></span>
   <span class="meta" id="clock"></span>
   <button class="small primary" id="appbtn" onclick="installPhoneApp()" style="display:none">📱 Install app</button>
   <button class="small" id="logoutbtn" onclick="logout()" style="display:none">Log out</button>
 </header>
 <nav id="nav">
+  <input id="find" type="search" placeholder="Find… e.g. email, schedule, TV" autocomplete="off">
+  <div id="findres" style="display:none;flex-direction:column;gap:4px"></div>
   <button data-tab="displays" class="on">Displays</button>
   <button data-tab="channels">Channels</button>
   <button data-tab="schedules">Schedules</button>
   <button data-tab="media">Media</button>
   <button data-tab="reports">Reports</button>
+  <button data-tab="activity">Activity</button>
   <button data-tab="settings">Settings</button>
 </nav>
 <div id="thumbbig" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:60;align-items:center;justify-content:center;flex-direction:column;gap:10px"><img style="max-width:94vw;max-height:80vh;border-radius:8px"><span style="color:#ccc"></span></div>
@@ -132,6 +150,7 @@
       <button class="danger" onclick="if(confirm('Stop every TV?'))api('/api/stopall')">Stop all</button>
       <button onclick="openInstall()">📲 Install TV app</button>
       <button class="primary" id="scanbtn" onclick="api('/api/scan')">Scan for TVs</button></div>
+    <div class="bar" style="margin-bottom:8px"><button onclick="allPower(true)">All TVs on</button><button onclick="allPower(false)">All TVs off</button><span class="hint">Sends the command to every TV at once.</span></div>
     <div id="devices"></div>
     <details style="margin:6px 0 16px"><summary style="cursor:pointer;color:var(--dim)">TV not listed?</summary>
       <p class="hint">Check the TV is on and on the same Wi‑Fi. Any screen with a web browser can join by opening <code class="baseurl"></code>.
@@ -139,8 +158,6 @@
       <div style="display:flex;gap:8px;max-width:560px"><input id="manualurl" style="flex:1" placeholder="http://TV-IP:port/description.xml"><button onclick="addManual()">Add</button></div>
       <p class="hint" style="margin-top:14px">Google TV, Android TV or Fire TV? Use <b>📲 Install TV app</b> at the top to put the CastWall Player app on it.</p>
     </details>
-    <h2 style="font-size:15px">Activity</h2>
-    <pre id="log"></pre>
   </section>
 
   <!-- CHANNELS -->
@@ -152,7 +169,8 @@
 
   <!-- SCHEDULES -->
   <section class="tab" id="tab-schedules">
-    <div class="bar"><h2>Schedules</h2><span class="sp"></span><button class="primary" onclick="editRule()">+ New schedule</button></div>
+    <div class="bar"><h2>Schedules</h2><span class="sp"></span><button onclick="saveBackup()">Save backup</button><button onclick="$('restorefile').click()">Restore backup</button><button class="primary" onclick="editRule()">+ New schedule</button></div>
+    <input type="file" id="restorefile" accept=".json,application/json" style="display:none" onchange="restoreBackup(this)">
     <p class="hint">Each schedule shows a channel on chosen TVs at set times. If two overlap, the one that started most recently wins, so a 12–1 "lunch menu" beats an all-day schedule. Changing a TV by hand overrides it until the next start or end time.</p>
     <div id="rules"></div>
   </section>
@@ -178,7 +196,19 @@
   </section>
 
   <!-- SETTINGS -->
-  <section class="tab" id="tab-settings">
+  <section class="tab" id="tab-activity">
+  <div class="bar"><h2>Activity</h2><span class="sp"></span>
+    <select id="actfilter" onchange="renderActivity()">
+      <option value="all">Everything</option>
+      <option value="problem">Problems only</option>
+      <option value="sched">Schedules</option>
+      <option value="tv">TVs and channels</option>
+    </select></div>
+  <p class="hint">Newest first. <span style="color:#ff7a7a">Red</span> needs attention, <span style="color:#7ee3a4">green</span> worked.</p>
+  <div id="actlist"></div>
+</section>
+
+<section class="tab" id="tab-settings">
     <h2 style="font-size:16px">Where CastWall is running</h2>
     <div class="note" id="hubnote"></div>
     <div class="card" id="startupcard" style="display:none"><div class="grow"><div class="t">Start CastWall when this computer starts</div>
@@ -229,6 +259,8 @@
     </div>
 
     <h2 style="font-size:16px;margin-top:22px">Alerts on your phone</h2>
+    <pre id="statusprev" style="display:none;white-space:pre-wrap;background:#161a22;border:1px solid var(--line);border-radius:8px;padding:10px;max-width:640px"></pre>
+    <div class="bar" style="margin-bottom:8px"><button id="snoozebtn" onclick="snoozeAlerts()">🔕 Snooze alerts for 1 hour</button><span class="hint" id="snoozemsg"></span></div>
     <p class="hint">Get a notification when a display stops showing its channel, a PC stops reporting, or a schedule can't run, plus an optional daily and weekly report. No app needed: alerts come through your CastWall website. Each phone can choose which networks it hears about, and each network can also email its own people.</p>
     <div id="al_box"><p class="hint" id="al_status">Loading…</p></div>
 
@@ -603,7 +635,7 @@ function emailHtml(j) {
     var to = (e.to || {})[n.id] || [];
     return '<div class="card" style="flex-wrap:wrap"><div class="grow" style="min-width:180px"><div class="t">' + esc(n.name) + (n.id === j.my_net ? '<span class="badge">this PC\'s network</span>' : '') + '</div>' +
       '<input data-net="' + esc(n.id) + '" style="width:100%;margin-top:6px" placeholder="who gets emails, e.g. me@gmail.com, teacher@school.edu.au" value="' + esc(to.join(', ')) + '"></div>' +
-      '<div style="display:flex;gap:6px"><button onclick="saveEmailTo()">Save</button><button onclick="testEmail(\'' + esc(n.id) + '\')"' + (to.length && set ? '' : ' disabled') + '>Test</button></div></div>';
+      '<div style="display:flex;gap:6px"><button onclick="saveEmailTo()">Save</button><button onclick="previewStatus(\'' + esc(n.id) + '\')">Preview status email</button> <button onclick="sendStatus(\'' + esc(n.id) + '\')">Send status email</button> <button onclick="testEmail(\'' + esc(n.id) + '\')"' + (to.length && set ? '' : ' disabled') + '>Test</button></div></div>';
   }).join('') + '</div>';
   return h;
 }
@@ -627,6 +659,19 @@ async function saveEmailTo() {
   document.querySelectorAll('input[data-net]').forEach(function(i){ to[i.dataset.net] = i.value; });
   var j = await api('/api/alerts/email', {to: to});
   if (j.ok) loadAlerts();
+}
+// "All working" status email: preview it on screen first, then send it to that network's addresses
+async function previewStatus(net) {
+  var t = new Date().toLocaleDateString('en-CA');  // today, YYYY-MM-DD in your local time
+  var j = await api('/api/alerts/status_preview', {net: net, start: t, end: t});
+  if (j.error) return alert(j.error);
+  var box = $('statusprev'); box.textContent = 'Subject: ' + j.subject + '\n\n' + j.body; box.style.display = 'block';
+}
+async function sendStatus(net) {
+  var t = new Date().toLocaleDateString('en-CA');
+  if (!confirm('Send the status email for today to the addresses on this network now?')) return;
+  var j = await api('/api/alerts/status_send', {net: net, start: t, end: t});
+  alert(j.error || j.message);
 }
 async function testEmail(net) { var j = await api('/api/alerts/email_test', {net: net}); if (j.ok) alert(j.message); }
 async function savePrefs() {
@@ -908,10 +953,144 @@ document.querySelectorAll('#nav button').forEach(function(b){
     location.hash = b.dataset.tab;
     if (b.dataset.tab === 'media') loadMedia();
     if (b.dataset.tab === 'reports') loadReport();
+    if (b.dataset.tab === 'activity') renderActivity();
     if (b.dataset.tab === 'settings') loadAlerts();
     if (b.dataset.tab === 'displays') { lastThumb = 0; loadThumbs(); }
   };
 });
+// All TVs on/off at once
+async function allPower(on) {
+  var ids = S.devices.map(function(d){ return d.id; });
+  if (!ids.length) return alert('No TVs found yet. Press “Scan for TVs” first.');
+  if (!confirm((on ? 'Turn on ' : 'Turn off ') + ids.length + ' TV' + (ids.length > 1 ? 's' : '') + '?')) return;
+  for (var i = 0; i < ids.length; i++) await api('/api/device/power', {id: ids[i], on: on});
+  toastMsg('Sent “all TVs ' + (on ? 'on' : 'off') + '” to ' + ids.length + ' TV' + (ids.length > 1 ? 's' : '') + '. Results show in the Activity tab.');
+}
+// Copy a schedule so you can make a similar one for another day or set of TVs
+async function copyRule(i) {
+  var rules = S.schedules.map(function(x){ var y = Object.assign({}, x); delete y.status; return y; });
+  var c = Object.assign({}, rules[i], {name: (rules[i].name || 'Schedule') + ' (copy)'});
+  delete c.id; rules.push(c);
+  await saveRules(rules);
+  toastMsg('Copied “' + (rules[i].name || 'schedule') + '”. Press Edit on the copy to change its days or TVs.');
+}
+// Snooze all alerts for an hour, or resume them
+async function snoozeAlerts() {
+  var now = Date.now() / 1000, snoozed = Number((AL && AL.prefs && AL.prefs.snooze_until) || 0) > now;
+  var j = await api('/api/alerts/prefs', {prefs: {snooze_until: snoozed ? 0 : now + 3600}});
+  if (j && j.error) { $('snoozemsg').textContent = j.error; return; }
+  $('snoozemsg').textContent = snoozed ? 'Alerts are back on.' : 'Alerts are snoozed for 1 hour.';
+  if (typeof loadAlerts === 'function') loadAlerts(); else if (typeof refresh === 'function') refresh();
+}
+// Backup of schedules (not passwords or email settings). Restore replaces the schedule list.
+function saveBackup() {
+  var rules = S.schedules.map(function(x){ var y = Object.assign({}, x); delete y.status; return y; });
+  var blob = new Blob([JSON.stringify({castwall_backup: 1, saved: new Date().toISOString(), schedules: rules}, null, 2)], {type: 'application/json'});
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'castwall-schedules-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  toastMsg('Schedule backup saved to your downloads.');
+}
+async function restoreBackup(input) {
+  var f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  var j; try { j = JSON.parse(await f.text()); } catch (e) { return alert('That file isn’t a CastWall backup.'); }
+  if (!j || j.castwall_backup !== 1 || !Array.isArray(j.schedules)) return alert('That file isn’t a CastWall backup.');
+  var chans = S.channels.map(function(c){ return c.id; }), devs = S.devices.map(function(d){ return d.id; });
+  var missing = j.schedules.filter(function(r){ return chans.indexOf(r.channel) < 0 || (r.displays || []).some(function(d){ return devs.indexOf(d) < 0; }); }).length;
+  var msg = 'Replace your ' + S.schedules.length + ' schedules with ' + j.schedules.length + ' from the backup?';
+  if (missing) msg += '\n\n' + missing + ' of them use a channel or TV that isn’t on this PC, so those will need fixing.';
+  if (!confirm(msg)) return;
+  await saveRules(j.schedules);
+  toastMsg('Restored ' + j.schedules.length + ' schedules from the backup.');
+}
+// Find my PC: reload the PC list from your account and say how many are online
+async function findPC() {
+  var m = $('findmsg'); m.textContent = 'Looking…';
+  if (!CW_REMOTE) { await api('/api/scan'); m.textContent = 'Looking for TVs on your network.'; return; }
+  R.lastLoad = 0;
+  try { await R.load(); R.renderPicker(); }
+  catch (e) { m.textContent = "Can't reach your account. Check the internet, then try again."; return; }
+  var n = R.rows.length, on = R.rows.filter(function(r){ return R.online(r); }).length;
+  if (!n) { m.textContent = 'No CastWall PC is linked to this account yet.'; return; }
+  m.textContent = on + ' of ' + n + ' PC' + (n > 1 ? 's' : '') + ' online. ' + R.rows.map(function(r){
+    var age = Math.max(0, Math.round(Date.now() / 1000 - (r.data.pushed_at || 0)));
+    var seen = age < 90 ? 'just now' : age < 3600 ? Math.round(age / 60) + ' min ago' : Math.round(age / 3600) + ' h ago';
+    return (r.data.hub_name || r.data.hostname || 'PC') + ': last seen ' + seen;
+  }).join('; ');
+}
+if (CW_REMOTE) document.getElementById('findpcbtn').style.display = '';  // website only
+// Hamburger menu: opens the list of tabs, closes after you pick one or click away
+function toggleMenu() {
+  var n = document.getElementById('nav'), btn = document.getElementById('menuBtn');
+  if (!n.classList.contains('open')) buildMenuGroups();  // pick up sections added since the page loaded
+  btn.setAttribute('aria-expanded', n.classList.toggle('open'));
+}
+// Each tab with several sections gets a ▾ dropdown listing them
+function buildMenuGroups() {
+  var nav = document.getElementById('nav');
+  nav.querySelectorAll('.tg').forEach(function(g){
+    var btn = g.querySelector('button[data-tab]');
+    nav.insertBefore(btn, g); g.remove();
+  });
+  nav.querySelectorAll('button[data-tab]').forEach(function(btn){
+    var tab = document.getElementById('tab-' + btn.dataset.tab);
+    var heads = tab ? Array.prototype.filter.call(tab.querySelectorAll('h2, h3'), function(h){
+      return !h.closest('.bar') && !h.closest('dialog') && h.textContent.trim(); }) : [];
+    if (!heads.length) return;
+    var g = document.createElement('div'); g.className = 'tg';
+    nav.insertBefore(g, btn); g.appendChild(btn);
+    var car = document.createElement('button'); car.className = 'caret'; car.textContent = '▾';
+    car.title = 'Sections'; car.setAttribute('aria-label', 'Show sections');
+    car.onclick = function(){ g.classList.toggle('open'); };
+    var list = document.createElement('div'); list.className = 'sublist';
+    heads.forEach(function(h, i){
+      if (!h.id) h.id = 'sec-' + btn.dataset.tab + '-' + i;
+      var sb = document.createElement('button'); sb.className = 'sub'; sb.textContent = h.textContent.trim();
+      sb.dataset.sec = h.id; sb.dataset.tab = btn.dataset.tab;
+      list.appendChild(sb);
+    });
+    g.appendChild(car); g.appendChild(list);
+  });
+}
+document.getElementById('nav').addEventListener('click', function(e){
+  var sb = e.target.closest('button.sub'); if (!sb) return;
+  document.querySelector('#nav button[data-tab="'+sb.dataset.tab+'"]').click();
+  document.getElementById('nav').classList.remove('open');
+  document.getElementById('menuBtn').setAttribute('aria-expanded', 'false');
+  var el = document.getElementById(sb.dataset.sec);
+  if (el) setTimeout(function(){ el.scrollIntoView({block: 'start'}); }, 60);
+});
+document.addEventListener('click', function(e) {
+  var n = document.getElementById('nav');
+  if (!n.classList.contains('open') || e.target.closest('#menuBtn') || e.target.closest('#find')) return;
+  if (e.target.closest('#nav button[data-tab]') || !e.target.closest('#nav')) {
+    n.classList.remove('open'); document.getElementById('menuBtn').setAttribute('aria-expanded', 'false');
+  }
+});
+(function(){
+  // Find box: type a word and jump straight to the right tab
+  var FIND = [
+    ['displays', 'Displays', 'TVs screens devices install thumbnails power on off'],
+    ['channels', 'Channels', 'what each screen shows media web playlist screen monitor'],
+    ['schedules', 'Schedules', 'times days on off rule which TV shows what'],
+    ['media', 'Media', 'upload videos pictures files'],
+    ['reports', 'Reports', 'daily weekly uptime ok problems'],
+    ['settings', 'Settings', 'email alerts phone notifications password sign out network account']
+  ];
+  var box = document.getElementById('find'), out = document.getElementById('findres');
+  function go(tab) { document.querySelector('#nav button[data-tab="'+tab+'"]').click(); box.value = ''; show(); box.blur(); }
+  function show() {
+    var q = box.value.trim().toLowerCase();
+    if (!q) { out.style.display = 'none'; out.innerHTML = ''; return; }
+    var hits = FIND.filter(function(t){ return (t[1] + ' ' + t[2]).toLowerCase().indexOf(q) >= 0; });
+    out.innerHTML = hits.length ? hits.map(function(t){ return '<button data-go="'+t[0]+'">'+t[1]+'</button>'; }).join('')
+      : '<span class="hint">Nothing found. Try "TV", "email" or "schedule".</span>';
+    out.style.display = 'flex';
+  }
+  box.addEventListener('input', show);
+  box.addEventListener('keydown', function(e){ if (e.key === 'Enter') { var b = out.querySelector('button[data-go]'); if (b) go(b.dataset.go); } if (e.key === 'Escape') { box.value = ''; show(); } });
+  out.addEventListener('click', function(e){ var b = e.target.closest('button[data-go]'); if (b) go(b.dataset.go); });
+})();
 if (location.hash) { var tb = document.querySelector('#nav button[data-tab="'+location.hash.slice(1)+'"]'); if (tb) tb.click(); }
 
 // ---------- render
@@ -953,8 +1132,7 @@ function render() {
   }).join('') : '<div class="empty">'+(S.scanning?'Looking for TVs…':'No displays yet. Press “Scan for TVs”.')+'</div>';
   if ($('devices')._h !== devHtml || document.activeElement === document.body) { $('devices').innerHTML = devHtml; $('devices')._h = devHtml; }
   document.querySelectorAll('select[data-dev]').forEach(function(sel){ var d = S.devices.find(function(x){ return x.id === sel.dataset.dev; }); sel.value = d.channel || ''; });
-  var lg = $('log'), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 5;
-  lg.textContent = S.log.join('\n'); if (atBottom) lg.scrollTop = lg.scrollHeight;
+  if ($('tab-activity').classList.contains('on')) renderActivity();
 
   // channels
   $('channels').innerHTML = S.channels.length ? S.channels.map(function(c){
@@ -978,7 +1156,7 @@ function render() {
       '<div class="s">'+esc(days)+' · '+r.start+'–'+r.end+' · '+esc(chName(r.channel))+' on '+esc(r.displays.map(devName).join(', ') || 'no TVs')+esc(pw)+'</div>'+
       '<div class="s '+(running?'ok':'')+'">'+esc(r.status)+'</div></div>'+
       '<label title="On/off" style="display:flex;align-items:center"><input type="checkbox" '+(r.enabled?'checked':'')+' onchange="toggleRule('+i+',this.checked)" style="transform:scale(1.3)"></label>'+
-      '<button class="small" onclick="editRule('+i+')">Edit</button></div>';
+      '<button class="small" onclick="copyRule('+i+')">Copy</button> <button class="small" onclick="editRule('+i+')">Edit</button></div>';
   }).join('') : '<div class="empty">No schedules yet. Add one to switch TVs and channels automatically.</div>';
 
   // settings
@@ -1026,11 +1204,11 @@ async function testPower() {
   var d = await getJSON('/api/state'); var dv = d.devices.find(function(x){ return x.id === editingDev; });
   if (dv && dv.power.mac) $('d_mac').value = dv.power.mac;
 }
-async function powerDev(on) { await api('/api/device/update', {id: editingDev, patch: devPatch()}); await api('/api/device/power', {id: editingDev, on: on}); $('d_testmsg').textContent = 'Sent. Check the Activity log on the Displays tab for the result.'; }
+async function powerDev(on) { await api('/api/device/update', {id: editingDev, patch: devPatch()}); await api('/api/device/power', {id: editingDev, on: on}); $('d_testmsg').textContent = 'Sent. Check the Activity tab for the result.'; }
 async function installApp() {
   await api('/api/device/update', {id: editingDev, patch: devPatch()});
   var j = await api('/api/device/install_app', {id: editingDev});
-  if (j.ok) { $('d_installmsg').textContent = 'Installing… watch the TV for an "Allow" prompt. Progress shows in Activity on the Displays tab.'; }
+  if (j.ok) { $('d_installmsg').textContent = 'Installing… watch the TV for an "Allow" prompt. Progress shows in the Activity tab.'; }
 }
 async function forgetDev() { if (confirm('Remove this display from CastWall? It will come back if found on the next scan.')) { await api('/api/device/forget', {id: editingDev}); $('dlgdev').close(); } }
 var INST = {host: '', until: 0, timer: null};
@@ -1282,7 +1460,25 @@ async function replyHandover(allow) {
   var j = await api('/api/hub/reply', {allow: allow, copy: copy});
   if (j.ok) toastMsg(j.message);
 }
-function toastMsg(m) { var l = $('log'); if (l) l.textContent += '\n' + m; }
+function toastMsg(m) { if (S.log) S.log.push(m); if ($('tab-activity').classList.contains('on')) renderActivity(); }
+// Activity tab: newest first, one line per event, problems in red
+function renderActivity() {
+  var f = $('actfilter').value, PROB = /fail|error|can.t|cannot|offline|stopped|missing|wrong|could not|no reply|not found/i;
+  var rows = (S.log || []).slice().reverse().filter(function(l){
+    if (f === 'problem') return PROB.test(l);
+    if (f === 'sched') return /schedule/i.test(l);
+    if (f === 'tv') return /\btv\b|display|channel|render|copy|player/i.test(l);
+    return true;
+  });
+  $('actlist').innerHTML = rows.length ? rows.map(function(l){
+    var m = l.match(/^(\w{3} \d{2}:\d{2}(?::\d{2})?)\s*(.*)$/), when = m ? m[1] : '', msg = m ? m[2] : l;
+    var bad = PROB.test(msg), good = !bad && /\b(ready|connected|started|saved|done|copied|sent)\b/i.test(msg);
+    var col = bad ? '#ff7a7a' : good ? '#7ee3a4' : 'var(--text)';
+    return '<div style="display:flex;gap:14px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline">'+
+      '<span class="hint" style="min-width:110px;white-space:nowrap">'+esc(when)+'</span>'+
+      '<span style="color:'+col+';word-break:break-word">'+esc(msg)+'</span></div>';
+  }).join('') : '<div class="empty">Nothing here yet. Events will show up as CastWall works.</div>';
+}
 async function setRole(r) { await api('/api/hub/role', {role: r}); }
 function takeOver() {
   var other = ((S.hub || {}).others || []).find(function(o){ return o.role === 'home'; });
